@@ -47,9 +47,9 @@ class BandedSws
 public:
     // Prepara i contesti (solo se qualcosa è cambiato). `srcFull`/`dstFull`: gamma piena (0..255) invece che limitata.
     // Restituisce false se la conversione non è possibile.
-    bool prepare(int width, int height, AVPixelFormat src, AVPixelFormat dst, bool srcFull, bool dstFull)
+    bool prepare(int width, int height, AVPixelFormat src, AVPixelFormat dst, bool srcFull, bool dstFull, bool srcBt709 = false, bool dstBt709 = false)
     {
-        const Key key{width, height, src, dst, srcFull, dstFull};
+        const Key key{width, height, src, dst, srcFull, dstFull, srcBt709, dstBt709};
         if (ready_ && key == key_)
             return true;
         ready_ = false;
@@ -61,14 +61,15 @@ public:
         srcShift_ = srcDesc->log2_chroma_h;
         dstShift_ = dstDesc->log2_chroma_h;
         edges_ = bandEdges(height, bandCount(height));
-        const int* coefficients = sws_getCoefficients(SWS_CS_DEFAULT);
+        const int* srcCoefficients = detail::swsCoefficients(srcBt709);
+        const int* dstCoefficients = detail::swsCoefficients(dstBt709);
         for (std::size_t i = 0; i + 1 < edges_.size(); ++i) {
             const int rows = edges_[i + 1] - edges_[i];
             std::unique_ptr<SwsContext, detail::SwsDeleter> context(
                 sws_getContext(width, rows, src, width, rows, dst, SWS_BICUBIC, nullptr, nullptr, nullptr));
             if (!context)
                 return false;
-            sws_setColorspaceDetails(context.get(), coefficients, srcFull ? 1 : 0, coefficients, dstFull ? 1 : 0, 0, 1 << 16, 1 << 16);
+            sws_setColorspaceDetails(context.get(), srcCoefficients, srcFull ? 1 : 0, dstCoefficients, dstFull ? 1 : 0, 0, 1 << 16, 1 << 16);
             contexts_.push_back(std::move(context));
         }
         key_ = key;
@@ -102,6 +103,8 @@ private:
         AVPixelFormat dst = AV_PIX_FMT_NONE;
         bool srcFull = false;
         bool dstFull = false;
+        bool srcBt709 = false;
+        bool dstBt709 = false;
         bool operator==(const Key&) const = default;
     };
     Key key_;

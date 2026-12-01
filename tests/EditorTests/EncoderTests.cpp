@@ -513,3 +513,22 @@ TEST(Encoders, SizeEstimateFollowsQualityAndSize)
 }
 
 }  // namespace
+
+// Il file esportato dichiara la sua matrice di colori: 709 dall'HD in su, 601 (SMPTE 170M) sotto (C1).
+TEST(Encoder, OutputDeclaresColorMatrixByHeight)
+{
+    if (!editor::tests::sampleEncodersAvailable())
+        GTEST_SKIP() << "nessun encoder disponibile";
+    for (const auto [height, expected] : {std::pair{720, AVCOL_SPC_BT709}, std::pair{360, AVCOL_SPC_SMPTE170M}}) {
+        VideoEncoderSettings s;
+        s.width = height * 16 / 9;
+        s.height = height;
+        s.frameRate = {25, 1};
+        VideoEncoder video(s);
+        AVCodecParameters* parameters = avcodec_parameters_alloc();
+        video.copyParameters(parameters);
+        EXPECT_EQ(parameters->color_space, expected) << "altezza " << height;
+        EXPECT_EQ(parameters->color_range, AVCOL_RANGE_MPEG);
+        avcodec_parameters_free(&parameters);
+    }
+}

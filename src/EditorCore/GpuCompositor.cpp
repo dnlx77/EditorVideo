@@ -15,6 +15,12 @@ namespace editor::core {
 using detail::FramePtr;
 
 namespace {
+// La matrice dei colori del fotogramma sorgente (come per l'anteprima).
+GpuColorSpace colorsOf(const AVFrame* frame, bool fullRange)
+{
+    return GpuColorSpace::of(detail::usesBt709(frame), fullRange);
+}
+
 using Clock = std::chrono::steady_clock;
 double since(Clock::time_point from)
 {
@@ -277,7 +283,7 @@ const AVFrame* GpuCompositor::compose(const AVFrame* source, const std::uint8_t*
     } else {
         bool drawn = false;
         if (direct != nullptr) {
-            drawn = canvas_->drawD3d11Frame(direct, GpuColorSpace::bt601(fullRange), transform, &timing_.directNote);
+            drawn = canvas_->drawD3d11Frame(direct, colorsOf(direct, fullRange), transform, &timing_.directNote);
             if (drawn) {
                 ++timing_.directFrames;
             } else {
@@ -287,7 +293,7 @@ const AVFrame* GpuCompositor::compose(const AVFrame* source, const std::uint8_t*
                     return nullptr;
             }
         }
-        if (!drawn && !canvas_->drawNv12(nv12, GpuColorSpace::bt601(fullRange), transform)) {
+        if (!drawn && !canvas_->drawNv12(nv12, colorsOf(source, fullRange), transform)) {
             fail("disegno del fotogramma non riuscito");
             return nullptr;
         }
@@ -301,7 +307,7 @@ const AVFrame* GpuCompositor::compose(const AVFrame* source, const std::uint8_t*
     timing_.overlays += since(mark);
     mark = Clock::now();
 
-    const GpuColorSpace out = GpuColorSpace::bt601(false);
+    const GpuColorSpace out = detail::outputUsesBt709(height_) ? GpuColorSpace::bt709(false) : GpuColorSpace::bt601(false);
     if (hardwareOutput_ != nullptr && !hardwareOutputFailed_) {
         // L'encoder prende texture D3D11: il fotogramma finito si scrive là dentro, senza passare dalla memoria.
         FramePtr hw(av_frame_alloc());

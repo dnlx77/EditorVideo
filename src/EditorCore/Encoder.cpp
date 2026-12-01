@@ -274,6 +274,7 @@ CodecContextPtr openVideo(const Candidate& candidate, const VideoEncoderSettings
     if (d3d11Device != nullptr)
         attachD3d11Frames(ctx.get(), d3d11Device, s.width, s.height);
     ctx->color_range = AVCOL_RANGE_MPEG;
+    tagOutputColors(ctx.get(), s.height);
     ctx->gop_size = s.gopFrames > 0 ? s.gopFrames : std::max(1, static_cast<int>(2 * av_q2d(ctx->framerate) + 0.5));
     if (s.referenceFrames > 0)
         ctx->refs = s.referenceFrames;
@@ -802,8 +803,8 @@ void VideoEncoder::encode(const AVFrame* frame, bool forceKeyframe, const Packet
         // I colori si dicono al convertitore solo quando cambia qualcosa (di solito mai dopo il primo fotogramma).
         const Impl::SwsKey key{sourceFormat, source->width, source->height, width, height, fullRange};
         if (!(key == impl_->swsKey)) {
-            const int* coefficients = sws_getCoefficients(SWS_CS_DEFAULT);
-            sws_setColorspaceDetails(impl_->sws.get(), coefficients, fullRange ? 1 : 0, coefficients, 0, 0, 1 << 16, 1 << 16);
+            sws_setColorspaceDetails(impl_->sws.get(), swsCoefficients(usesBt709(source)), fullRange ? 1 : 0,
+                                     swsCoefficients(outputUsesBt709(ctx->height)), 0, 0, 1 << 16, 1 << 16);
             impl_->swsKey = key;
         }
         if (width == ctx->width && height == ctx->height) {
