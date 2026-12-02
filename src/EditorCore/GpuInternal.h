@@ -81,6 +81,7 @@ struct GpuFrameConverter::Impl
     Microsoft::WRL::ComPtr<ID3D11BlendState> textBlend;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> borderSampler;  // fuori dalla scritta è trasparente
     Microsoft::WRL::ComPtr<ID3D11Buffer> layerParams;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> colorParams;  // la correzione colore del livello (b2)
     Microsoft::WRL::ComPtr<ID3D11BlendState> layerBlend;
     std::map<std::pair<int, int>, SourceTexture> sources;  // per misura, riusate fra un livello e l'altro
 

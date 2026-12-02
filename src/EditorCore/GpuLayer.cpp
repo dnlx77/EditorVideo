@@ -34,12 +34,33 @@ cbuffer Layer : register(b1)
     float4 limits;  // dove stanno i centri dei pixel leggibili: minX, maxX, minY, maxY
     float4 misc;    // opacità, livello di mip, larghezza e altezza del file
 };
+// Correzione colore del livello (stessi numeri di colorGains(), ColorCorrection.h): gains.rgb = guadagni della luce lineare per
+// canale (esposizione e bilanciamento del bianco), gains.w = contrasto, grade.x = saturazione, grade.w = 1 se c'è una correzione.
+cbuffer Color : register(b2)
+{
+    float4 gains;
+    float4 grade;
+};
 Texture2D<float4> layerTex : register(t3);
 Texture2D<float4> fromTex : register(t2);  // transizioni: il fotogramma che finisce (layerTex è quello che inizia)
 SamplerState linearSampler : register(s0);
 SamplerState borderSampler : register(s1);
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+float3 srgbToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+float3 linearToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
+
+// Come ColorLut sulla CPU: esposizione e bilanciamento del bianco sulla luce lineare, contrasto attorno al grigio medio,
+// saturazione sulla luminanza BT.709.
+float3 correctColor(float3 c)
+{
+    c = srgbToLinear(saturate(c)) * gains.rgb;
+    c = linearToSrgb(saturate(c));
+    c = saturate(0.5 + (c - 0.5) * gains.w);
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return saturate(luma + (c - luma) * grade.x);
+}
 
 float4 psLayer(VSOut i) : SV_Target
 {
@@ -51,6 +72,8 @@ float4 psLayer(VSOut i) : SV_Target
         discard;
     float2 uv = float2(clamp(u, limits.x, limits.y) / misc.z, clamp(v, limits.z, limits.w) / misc.w);
     float3 color = layerTex.SampleLevel(linearSampler, uv, misc.y).rgb;
+    if (grade.w > 0.5)
+        color = correctColor(color);
     return float4(color, coverage * misc.x);
 }
 
@@ -229,6 +252,9 @@ bool GpuFrameConverter::Impl::ensureLayerResources()
     bufferDesc.Usage = D3D11_USAGE_DEFAULT;
     bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &layerParams)))
+        return false;
+    bufferDesc.ByteWidth = 2 * 16;  // la correzione colore (b2)
+    if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &colorParams)))
         return false;
     // Colore del livello sopra quello che c'è, con la copertura come alfa; l'alfa del fotogramma non cambia.
     D3D11_BLEND_DESC blendDesc{};
@@ -477,6 +503,12 @@ bool GpuFrameConverter::Impl::drawLayerView(ID3D11ShaderResourceView* view, int 
         static_cast<float>(t.opacity), lod, static_cast<float>(sourceWidth), static_cast<float>(sourceHeight),
     };
     context->UpdateSubresource(layerParams.Get(), 0, nullptr, values, 0, 0);
+    // La correzione colore del pezzo: sempre scritta (anche neutra), così il livello non usa i valori di quello prima.
+    const ColorGains cg = colorGains(t);
+    const float color[8] = {static_cast<float>(cg.red), static_cast<float>(cg.green), static_cast<float>(cg.blue),
+                            static_cast<float>(cg.contrast), static_cast<float>(cg.saturation), 0.0f, 0.0f,
+                            t.hasColorCorrection() ? 1.0f : 0.0f};
+    context->UpdateSubresource(colorParams.Get(), 0, nullptr, color, 0, 0);
     ID3D11ShaderResourceView* views[4] = {nullptr, nullptr, nullptr, view};
     pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 4, layerBlend.Get());
     return true;
