@@ -66,6 +66,17 @@ double paramValue(const Transform& t, AnimParam p)
         case AnimParam::Saturation: return t.saturation;
         case AnimParam::Temperature: return t.temperature;
         case AnimParam::Tint: return t.tint;
+        case AnimParam::Highlights: return t.highlights;
+        case AnimParam::Shadows: return t.shadows;
+        case AnimParam::LiftX: return t.lift.x;
+        case AnimParam::LiftY: return t.lift.y;
+        case AnimParam::LiftLevel: return t.lift.level;
+        case AnimParam::GammaX: return t.gamma.x;
+        case AnimParam::GammaY: return t.gamma.y;
+        case AnimParam::GammaLevel: return t.gamma.level;
+        case AnimParam::GainX: return t.gain.x;
+        case AnimParam::GainY: return t.gain.y;
+        case AnimParam::GainLevel: return t.gain.level;
         case AnimParam::Count: break;
     }
     return 0.0;
@@ -89,6 +100,17 @@ void setParamValue(Transform& t, AnimParam p, double value)
         case AnimParam::Saturation: t.saturation = value; break;
         case AnimParam::Temperature: t.temperature = value; break;
         case AnimParam::Tint: t.tint = value; break;
+        case AnimParam::Highlights: t.highlights = value; break;
+        case AnimParam::Shadows: t.shadows = value; break;
+        case AnimParam::LiftX: t.lift.x = value; break;
+        case AnimParam::LiftY: t.lift.y = value; break;
+        case AnimParam::LiftLevel: t.lift.level = value; break;
+        case AnimParam::GammaX: t.gamma.x = value; break;
+        case AnimParam::GammaY: t.gamma.y = value; break;
+        case AnimParam::GammaLevel: t.gamma.level = value; break;
+        case AnimParam::GainX: t.gain.x = value; break;
+        case AnimParam::GainY: t.gain.y = value; break;
+        case AnimParam::GainLevel: t.gain.level = value; break;
         case AnimParam::Count: break;
     }
 }
@@ -602,7 +624,10 @@ std::vector<AnimParam> groupParams(AnimGroup group)
         case AnimGroup::Crop: return {AnimParam::CropLeft, AnimParam::CropRight, AnimParam::CropTop, AnimParam::CropBottom};
         case AnimGroup::Opacity: return {AnimParam::Opacity};
         case AnimGroup::Color:
-            return {AnimParam::Exposure, AnimParam::Contrast, AnimParam::Saturation, AnimParam::Temperature, AnimParam::Tint};
+            return {AnimParam::Exposure, AnimParam::Contrast,  AnimParam::Saturation, AnimParam::Temperature, AnimParam::Tint,
+                    AnimParam::Highlights, AnimParam::Shadows, AnimParam::LiftX,      AnimParam::LiftY,       AnimParam::LiftLevel,
+                    AnimParam::GammaX,     AnimParam::GammaY,  AnimParam::GammaLevel, AnimParam::GainX,       AnimParam::GainY,
+                    AnimParam::GainLevel};
     }
     return {};
 }

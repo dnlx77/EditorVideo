@@ -217,6 +217,9 @@ TEST(AnimationFile, SavesAndReloadsPiecesAndLayerPieces)
     anim.track(AnimParam::PosY) = {key(-2.0, -100.5)};  // chiave fuori dal pezzo: resta
     anim.track(AnimParam::Exposure) = {key(0.5, -1.5), key(2.5, 2.0, Interp::Smooth)};  // colore
     anim.track(AnimParam::Tint) = {key(1.0, 0.25)};
+    anim.track(AnimParam::Shadows) = {key(0.0, 0.5), key(2.0, -0.25)};
+    anim.track(AnimParam::GammaX) = {key(1.5, 0.75)};
+    anim.track(AnimParam::GainLevel) = {key(0.5, -0.5), key(3.0, 0.5, Interp::Hold)};
     project.setAnimation({id}, anim);
 
     const int file = project.sequence().find(id)->clipId;
@@ -617,10 +620,10 @@ TEST(TextAnimation, SavesAndReloadsTheTransformAndTheKeysOfTexts)
     EXPECT_EQ(untouchedJson.find("animazione"), std::string::npos);
 }
 
-// Animazione del colore (C6): un gruppo con i cinque valori.
-TEST(AnimationColor, GroupHasFiveParamsAndEvaluatesBetweenKeys)
+// Animazione del colore (C6): un gruppo con tutti i valori del colore.
+TEST(AnimationColor, GroupEvaluatesBetweenKeys)
 {
-    EXPECT_EQ(groupParams(AnimGroup::Color).size(), 5u);
+    EXPECT_EQ(groupParams(AnimGroup::Color).size(), 16u);
     TransformAnimation anim;
     anim.track(AnimParam::Exposure) = {key(0.0, -1.0), key(2.0, 1.0)};
     anim.track(AnimParam::Saturation) = {key(0.0, 0.0), key(2.0, -1.0)};
@@ -669,6 +672,34 @@ TEST(AnimationColor, EditingAnAnimatedColorValueAddsAKey)
     EXPECT_EQ(anim.track(AnimParam::Exposure).size(), 3u);
     EXPECT_NEAR(base.contrast, 0.4, 1e-9);
     EXPECT_FALSE(anim.animated(AnimParam::Contrast));
+}
+
+TEST(AnimationColor, WheelsAndTonesAreAnimatedAsColorGroup)
+{
+    // Tutti i parametri nuovi stanno nel gruppo Colore e si leggono e scrivono sulla trasformazione.
+    const std::vector<AnimParam> color = groupParams(AnimGroup::Color);
+    EXPECT_EQ(color.size(), 16u);
+    for (const AnimParam p : {AnimParam::Highlights, AnimParam::Shadows, AnimParam::LiftX, AnimParam::LiftY, AnimParam::LiftLevel,
+                              AnimParam::GammaX, AnimParam::GammaY, AnimParam::GammaLevel, AnimParam::GainX, AnimParam::GainY,
+                              AnimParam::GainLevel})
+        EXPECT_NE(std::find(color.begin(), color.end(), p), color.end());
+    Transform t;
+    double v = 0.05;
+    for (const AnimParam p : color) {
+        if (p == AnimParam::Exposure)
+            continue;
+        setParamValue(t, p, v);
+        EXPECT_DOUBLE_EQ(paramValue(t, p), v);
+        v += 0.01;
+    }
+    EXPECT_DOUBLE_EQ(t.lift.level, paramValue(t, AnimParam::LiftLevel));
+    EXPECT_DOUBLE_EQ(t.gain.y, paramValue(t, AnimParam::GainY));
+    // Una ruota animata cambia nel tempo.
+    TransformAnimation anim;
+    anim.track(AnimParam::LiftX) = {key(0.0, 0.0), key(2.0, 0.8)};
+    const Transform mid = evaluateTransform(Transform{}, anim, 1.0);
+    EXPECT_NEAR(mid.lift.x, 0.4, 1e-9);
+    EXPECT_DOUBLE_EQ(mid.lift.y, 0.0);
 }
 
 TEST(AnimationColor, DescribeMentionsAnimatedColor)

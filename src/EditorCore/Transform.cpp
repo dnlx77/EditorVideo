@@ -26,6 +26,20 @@ void limitPair(double& a, double& b)
     }
 }
 
+// Una ruota nei suoi limiti: x e y nel disco di raggio 1, livello in -1..1.
+ColorWheel limitWheel(ColorWheel w)
+{
+    w.x = std::clamp(finiteOr(w.x, 0.0), -1.0, 1.0);
+    w.y = std::clamp(finiteOr(w.y, 0.0), -1.0, 1.0);
+    const double radius = std::hypot(w.x, w.y);
+    if (radius > 1.0) {
+        w.x /= radius;
+        w.y /= radius;
+    }
+    w.level = std::clamp(finiteOr(w.level, 0.0), -1.0, 1.0);
+    return w;
+}
+
 }  // namespace
 
 bool Transform::movesPicture() const
@@ -37,12 +51,18 @@ bool Transform::movesPicture() const
     base.saturation = saturation;
     base.temperature = temperature;
     base.tint = tint;
+    base.shadows = shadows;
+    base.highlights = highlights;
+    base.lift = lift;
+    base.gamma = gamma;
+    base.gain = gain;
     return !(*this == base);
 }
 
 bool Transform::hasColorCorrection() const
 {
-    return exposure != 0.0 || contrast != 0.0 || saturation != 0.0 || temperature != 0.0 || tint != 0.0;
+    return exposure != 0.0 || contrast != 0.0 || saturation != 0.0 || temperature != 0.0 || tint != 0.0 || shadows != 0.0
+           || highlights != 0.0 || !lift.neutral() || !gamma.neutral() || !gain.neutral();
 }
 
 Transform normalized(Transform t)
@@ -60,6 +80,11 @@ Transform normalized(Transform t)
     t.saturation = std::clamp(finiteOr(t.saturation, 0.0), -1.0, 1.0);
     t.temperature = std::clamp(finiteOr(t.temperature, 0.0), -1.0, 1.0);
     t.tint = std::clamp(finiteOr(t.tint, 0.0), -1.0, 1.0);
+    t.shadows = std::clamp(finiteOr(t.shadows, 0.0), -1.0, 1.0);
+    t.highlights = std::clamp(finiteOr(t.highlights, 0.0), -1.0, 1.0);
+    t.lift = limitWheel(t.lift);
+    t.gamma = limitWheel(t.gamma);
+    t.gain = limitWheel(t.gain);
     return t;
 }
 
@@ -206,6 +231,23 @@ std::vector<std::string> describeTransform(const Transform& input)
         lines.push_back("Temperatura " + signedNumber(t.temperature * 100.0, 0) + "%");
     if (t.tint != base.tint)
         lines.push_back("Tinta " + signedNumber(t.tint * 100.0, 0) + "%");
+    if (t.shadows != base.shadows)
+        lines.push_back("Ombre " + signedNumber(t.shadows * 100.0, 0) + "%");
+    if (t.highlights != base.highlights)
+        lines.push_back("Luci " + signedNumber(t.highlights * 100.0, 0) + "%");
+    const auto wheelLine = [&](const char* name, const ColorWheel& w) {
+        if (w.neutral())
+            return;
+        std::string line = std::string(name);
+        if (w.level != 0.0)
+            line += " " + signedNumber(w.level * 100.0, 0) + "%";
+        if (w.x != 0.0 || w.y != 0.0)
+            line += " (colore " + number(std::hypot(w.x, w.y) * 100.0, 0) + "%)";
+        lines.push_back(line);
+    };
+    wheelLine("Lift", t.lift);
+    wheelLine("Gamma", t.gamma);
+    wheelLine("Gain", t.gain);
     return lines;
 }
 

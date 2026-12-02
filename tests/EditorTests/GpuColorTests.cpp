@@ -288,6 +288,20 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
     }
     {
         Transform t;
+        t.shadows = 0.7;
+        t.highlights = -0.5;
+        cases.push_back({"luci e ombre", t, 160, 90, 1.5});
+    }
+    {
+        Transform t;
+        t.lift = {0.5, -0.3, 0.2};
+        t.gamma = {-0.4, 0.2, -0.1};
+        t.gain = {0.3, 0.5, -0.2};
+        t.contrast = 0.2;
+        cases.push_back({"lift gamma e gain", t, 160, 90, 2.0});
+    }
+    {
+        Transform t;
         t.exposure = -0.8;
         t.saturation = 0.8;
         t.rotation = 20;
@@ -326,7 +340,7 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
     EXPECT_LT(mean, c.maxMean) << c.name;
 }
 
-INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 9));
+INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 11));
 
 // --- Scritte: stesso risultato di transformTextImage + blendTextOver (CPU) ---
 

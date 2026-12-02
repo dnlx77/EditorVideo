@@ -1,3 +1,4 @@
+#include "EditorApp/ColorWheelWidget.h"
 #include "EditorApp/MainWindow.h"
 #include "EditorApp/PlayerWidget.h"
 #include "EditorApp/PropertiesPanel.h"
@@ -9,6 +10,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QStringList>
 #include <QtGui/QImage>
+#include <QtGui/QMouseEvent>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QDoubleSpinBox>
@@ -189,6 +191,65 @@ int runTransformTest(const QStringList&, qsizetype)
                 colorKey->click();
                 check(keyGroup == core::AnimGroup::Color && keyAction == static_cast<int>(PropertiesPanel::AnimAction::ToggleKey),
                       "il rombo del colore mette la chiave sul gruppo Colore");
+            }
+        }
+        // Luci e ombre e le tre ruote (lift, gamma, gain): campi in %, la ruota col mouse e il suo livello, ripristino.
+        {
+            auto* shadows = child<QDoubleSpinBox>(panel, "ombre");
+            auto* highlights = child<QDoubleSpinBox>(panel, "luci");
+            auto* liftWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("lift")));  // (senza moc: niente findChild<ColorWheelWidget*>)
+            auto* gainWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("gain")));  // (senza moc: niente findChild<ColorWheelWidget*>)
+            auto* gammaWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("gamma")));  // (senza moc: niente findChild<ColorWheelWidget*>)
+            auto* liftLevel = child<QDoubleSpinBox>(panel, "liftLivello");
+            auto* gammaLevel = child<QDoubleSpinBox>(panel, "gammaLivello");
+            // Il mouse sulla ruota: pressione, (doppio clic) e rilascio, come i tre eventi veri.
+            const auto mouse = [](QWidget* w, QEvent::Type type, const QPointF& pos) {
+                QMouseEvent e(type, pos, w->mapToGlobal(pos), Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                              Qt::NoModifier);
+                QCoreApplication::sendEvent(w, &e);
+            };
+            const auto click = [&](QWidget* w, const QPointF& pos) {
+                mouse(w, QEvent::MouseButtonPress, pos);
+                mouse(w, QEvent::MouseButtonRelease, pos);
+            };
+            check(shadows && highlights && liftWheel && gainWheel && gammaWheel && liftLevel && gammaLevel, "ci sono luci, ombre e le tre ruote");
+            if (shadows && highlights && liftWheel && gainWheel && gammaWheel && liftLevel && gammaLevel) {
+                shadows->setValue(35.0);
+                highlights->setValue(-20.0);
+                check(lastField == "luci" && std::abs(applied.shadows - 0.35) < 1e-9 && std::abs(applied.highlights + 0.2) < 1e-9,
+                      "ombre e luci sono frazioni (35% = 0,35)");
+                // Un clic sulla ruota a destra del centro mette una tinta verso il rosso; col mouse si arriva al bordo e non oltre.
+                click(liftWheel, liftWheel->pointToPosition(0.5, 0.0));
+                check(lastField == "lift" && std::abs(applied.lift.x - 0.5) < 0.06 && std::abs(applied.lift.y) < 0.06,
+                      "il clic sulla ruota lift mette la tinta (x verso destra)");
+                click(gainWheel, QPointF(gainWheel->width() - 1, gainWheel->height() / 2.0));
+                check(lastField == "gain" && applied.gain.x > 0.9 && applied.gain.x <= 1.0 + 1e-9, "la ruota gain arriva al bordo e non oltre");
+                // Doppio clic: torna al centro.
+                mouse(liftWheel, QEvent::MouseButtonPress, liftWheel->pointToPosition(0.3, 0.3));
+                mouse(liftWheel, QEvent::MouseButtonDblClick, liftWheel->pointToPosition(0.3, 0.3));
+                mouse(liftWheel, QEvent::MouseButtonRelease, liftWheel->pointToPosition(0.3, 0.3));
+                check(applied.lift.x == 0.0 && applied.lift.y == 0.0 && liftWheel->pointX() == 0.0, "il doppio clic riporta la ruota al centro");
+                liftLevel->setValue(40.0);
+                gammaLevel->setValue(-25.0);
+                check(lastField == "gammaLivello" && std::abs(applied.lift.level - 0.4) < 1e-9 && std::abs(applied.gamma.level + 0.25) < 1e-9,
+                      "il livello di una ruota è una frazione");
+                check(applied.hasColorCorrection(), "ruote e luci/ombre contano come correzione colore");
+                // Mostrare nuovi valori aggiorna ruote e livelli senza modificare niente.
+                core::Transform shown;
+                shown.gain.x = 0.4;
+                shown.gain.y = -0.2;
+                shown.lift.level = -0.6;
+                shown.shadows = 0.5;
+                const int editsBefore = edits;
+                panel.showTransform(shown, 1);
+                check(edits == editsBefore && std::abs(gainWheel->pointX() - 0.4) < 1e-9 && std::abs(gainWheel->pointY() + 0.2) < 1e-9
+                          && std::abs(liftLevel->value() + 60.0) < 1e-9 && std::abs(shadows->value() - 50.0) < 1e-9,
+                      "i campi mostrano ruote e livelli nuovi senza contarli come modifica");
+                QToolButton* colorReset2 = panel.findChild<QToolButton*>(QStringLiteral("coloreRipristina"));
+                if (colorReset2 != nullptr) {
+                    colorReset2->click();
+                    check(!applied.hasColorCorrection() && applied.gain.neutral() && applied.shadows == 0.0, "il ripristino del colore azzera anche ruote e ombre");
+                }
             }
         }
         QToolButton* flip = nullptr;

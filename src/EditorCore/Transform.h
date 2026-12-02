@@ -12,6 +12,18 @@ namespace editor::core {
 //
 // Riferimento: con i valori di base (Transform{}) il fotogramma del file è adattato al fotogramma del progetto, con
 // le bande nere se le proporzioni sono diverse, come senza trasformazione. Scala 1 = 100% = così com'è adattato.
+// Una ruota colore (lift, gamma o gain): un punto nel disco (x, y, da -1 a 1; l'angolo è la tinta, la distanza dal centro la
+// forza; x verso destra = rosso, y verso l'alto = giallo-verde) e un livello (luminosità del tono, da -1 a 1). Tutto 0 = neutra.
+struct ColorWheel
+{
+    double x = 0.0;
+    double y = 0.0;
+    double level = 0.0;
+
+    bool operator==(const ColorWheel&) const = default;
+    bool neutral() const { return x == 0.0 && y == 0.0 && level == 0.0; }
+};
+
 struct Transform
 {
     double scaleX = 1.0;  // 1 = 100%
@@ -39,6 +51,12 @@ struct Transform
     double saturation = 0.0;   // -1..1: -1 bianco e nero, +1 colori al doppio
     double temperature = 0.0;  // -1..1: negativo più freddo (blu), positivo più caldo (arancio)
     double tint = 0.0;         // -1..1: negativo verso il verde, positivo verso il magenta
+    double shadows = 0.0;      // -1..1: positivo schiarisce le ombre, negativo le scurisce
+    double highlights = 0.0;   // -1..1: positivo schiarisce le luci, negativo le scurisce
+    // Le tre ruote: lift (ombre), gamma (mezzitoni), gain (luci).
+    ColorWheel lift;
+    ColorWheel gamma;
+    ColorWheel gain;
 
     bool operator==(const Transform&) const = default;
 

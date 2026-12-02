@@ -1,5 +1,6 @@
 #include "EditorApp/PropertiesPanel.h"
 #include "EditorApp/AnimColors.h"
+#include "EditorApp/ColorWheelWidget.h"
 #include "EditorApp/TextEditorPanel.h"
 #include "EditorCore/Speed.h"
 
@@ -481,6 +482,8 @@ QWidget* PropertiesPanel::buildTransformPage()
     {
         QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) {
             t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
+            t.shadows = t.highlights = 0.0;
+            t.lift = t.gamma = t.gain = core::ColorWheel{};
         });
         // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
         colorSection_ = root->itemAt(root->count() - 1)->widget();
@@ -507,6 +510,52 @@ QWidget* PropertiesPanel::buildTransformPage()
                    QStringLiteral("Negativa più fredda (blu), positiva più calda (arancio)"));
         percentRow(tint_, QStringLiteral("Tinta"), "tinta", &core::Transform::tint,
                    QStringLiteral("Negativa verso il verde, positiva verso il magenta"));
+        percentRow(shadows_, QStringLiteral("Ombre"), "ombre", &core::Transform::shadows,
+                   QStringLiteral("Positive schiariscono le parti scure, negative le scuriscono (nero e bianco restano)"));
+        percentRow(highlights_, QStringLiteral("Luci"), "luci", &core::Transform::highlights,
+                   QStringLiteral("Positive schiariscono le parti chiare, negative le scuriscono (nero e bianco restano)"));
+
+        // Le tre ruote: ombre (lift), mezzitoni (gamma), luci (gain). Ognuna ha la ruota della tinta e il livello del tono.
+        auto* wheels = new QHBoxLayout;
+        wheels->setSpacing(6);
+        const auto wheel = [&](Wheel& w, const QString& title, const QString& tip, const char* name, core::ColorWheel core::Transform::*member) {
+            auto* column = new QVBoxLayout;
+            column->setSpacing(1);
+            auto* caption = new QLabel(title);
+            caption->setAlignment(Qt::AlignHCenter);
+            caption->setToolTip(tip);
+            column->addWidget(caption);
+            w.widget = new ColorWheelWidget;
+            w.widget->setObjectName(QString::fromLatin1(name));
+            column->addWidget(w.widget, 0, Qt::AlignHCenter);
+            w.level = new QDoubleSpinBox;
+            w.level->setObjectName(QString::fromLatin1(name) + QStringLiteral("Livello"));
+            w.level->setRange(-100.0, 100.0);
+            w.level->setDecimals(0);
+            w.level->setSuffix(QStringLiteral(" %"));
+            w.level->setKeyboardTracking(false);
+            w.level->setFixedWidth(64);
+            w.level->setFixedHeight(20);
+            w.level->setButtonSymbols(QAbstractSpinBox::NoButtons);
+            w.level->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            w.level->setToolTip(tip + QStringLiteral(": livello del tono (negativo più scuro, positivo più chiaro)"));
+            column->addWidget(w.level, 0, Qt::AlignHCenter);
+            wheels->addLayout(column, 1);
+            const std::string field = name;
+            w.widget->onChanged = [this, field, member](double x, double y) {
+                edited(field, [x, y, member](core::Transform& t) {
+                    (t.*member).x = x;
+                    (t.*member).y = y;
+                });
+            };
+            connect(w.level, &QDoubleSpinBox::valueChanged, this, [this, field, member](double value) {
+                edited(field + "Livello", [value, member](core::Transform& t) { (t.*member).level = value / 100.0; });
+            });
+        };
+        wheel(lift_, QStringLiteral("Ombre"), QStringLiteral("Lift: la tinta e il livello delle parti scure"), "lift", &core::Transform::lift);
+        wheel(gamma_, QStringLiteral("Mezzitoni"), QStringLiteral("Gamma: la tinta e il livello dei toni di mezzo"), "gamma", &core::Transform::gamma);
+        wheel(gain_, QStringLiteral("Luci"), QStringLiteral("Gain: la tinta e il livello delle parti chiare"), "gain", &core::Transform::gain);
+        v->addLayout(wheels);
     }
 
     root->addStretch(1);
@@ -749,6 +798,18 @@ void PropertiesPanel::updateTransformControls(const core::Transform& t, int coun
     set(saturation_, t.saturation * 100.0);
     set(temperature_, t.temperature * 100.0);
     set(tint_, t.tint * 100.0);
+    set(shadows_, t.shadows * 100.0);
+    set(highlights_, t.highlights * 100.0);
+    const auto setWheel = [](Wheel& w, const core::ColorWheel& value) {
+        w.widget->setPoint(value.x, value.y);
+        if (std::abs(w.level->value() - value.level * 100.0) > 1e-9) {
+            const QSignalBlocker block(w.level);
+            w.level->setValue(value.level * 100.0);
+        }
+    };
+    setWheel(lift_, t.lift);
+    setWheel(gamma_, t.gamma);
+    setWheel(gain_, t.gain);
     {
         const QSignalBlocker a(flipH_);
         const QSignalBlocker b(flipV_);

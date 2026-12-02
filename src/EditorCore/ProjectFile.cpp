@@ -199,6 +199,17 @@ JsonValue transformToJson(const Transform& t)
         o["temperatura"] = t.temperature;
     if (t.tint != base.tint)
         o["tinta"] = t.tint;
+    if (t.shadows != base.shadows)
+        o["ombre"] = t.shadows;
+    if (t.highlights != base.highlights)
+        o["luci"] = t.highlights;
+    const auto wheel = [&](const char* key, const ColorWheel& w) {
+        if (!w.neutral())
+            o[key] = JsonValue::Array{w.x, w.y, w.level};
+    };
+    wheel("lift", t.lift);
+    wheel("gamma", t.gamma);
+    wheel("gain", t.gain);
     return o;
 }
 
@@ -220,6 +231,17 @@ const char* animKey(AnimParam p)
         case AnimParam::Saturation: return "saturazione";
         case AnimParam::Temperature: return "temperatura";
         case AnimParam::Tint: return "tinta";
+        case AnimParam::Highlights: return "luci";
+        case AnimParam::Shadows: return "ombre";
+        case AnimParam::LiftX: return "liftX";
+        case AnimParam::LiftY: return "liftY";
+        case AnimParam::LiftLevel: return "liftLivello";
+        case AnimParam::GammaX: return "gammaX";
+        case AnimParam::GammaY: return "gammaY";
+        case AnimParam::GammaLevel: return "gammaLivello";
+        case AnimParam::GainX: return "gainX";
+        case AnimParam::GainY: return "gainY";
+        case AnimParam::GainLevel: return "gainLivello";
         case AnimParam::Count: break;
     }
     return "";
@@ -330,6 +352,19 @@ Transform transformFromJson(const JsonValue& v)
     number("saturazione", t.saturation);
     number("temperatura", t.temperature);
     number("tinta", t.tint);
+    number("ombre", t.shadows);
+    number("luci", t.highlights);
+    const auto wheel = [&](const char* key, ColorWheel& w) {
+        const JsonValue& a = v[key];
+        if (a.isArray() && a.asArray().size() == 3 && a.asArray()[0].isNumber() && a.asArray()[1].isNumber() && a.asArray()[2].isNumber()) {
+            w.x = a.asArray()[0].asNumber();
+            w.y = a.asArray()[1].asNumber();
+            w.level = a.asArray()[2].asNumber();
+        }
+    };
+    wheel("lift", t.lift);
+    wheel("gamma", t.gamma);
+    wheel("gain", t.gain);
     return normalized(t);
 }
 

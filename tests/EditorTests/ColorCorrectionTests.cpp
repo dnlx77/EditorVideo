@@ -92,6 +92,73 @@ TEST(ColorCorrection, TemperatureAndTintDependOnChannelOrder)
     EXPECT_EQ(magenta[2], 128);
 }
 
+TEST(ColorCorrection, ShadowsAndHighlightsMoveTheirOwnTones)
+{
+    Transform t;
+    t.shadows = 1.0;
+    EXPECT_EQ(corrected({0, 0, 0}, t)[0], 0);        // nero e bianco non si muovono
+    EXPECT_EQ(corrected({255, 255, 255}, t)[0], 255);
+    const int dark = corrected({85, 85, 85}, t)[0];  // un terzo: il picco delle ombre, +0.14 = ~ +36
+    EXPECT_NEAR(dark, 85 + 36, 2);
+    EXPECT_NEAR(corrected({200, 200, 200}, t)[0], 200, 10);  // le luci cambiano poco
+    t.shadows = -1.0;
+    EXPECT_LT(corrected({85, 85, 85}, t)[0], 70);
+    t = Transform{};
+    t.highlights = 1.0;
+    EXPECT_EQ(corrected({0, 0, 0}, t)[0], 0);
+    EXPECT_EQ(corrected({255, 255, 255}, t)[0], 255);
+    EXPECT_NEAR(corrected({170, 170, 170}, t)[0], 170 + 36, 2);  // due terzi: il picco delle luci
+    EXPECT_NEAR(corrected({50, 50, 50}, t)[0], 50, 9);
+}
+
+TEST(ColorCorrection, LiftGammaGainLevelsKeepTheirAnchors)
+{
+    Transform t;
+    t.lift.level = 1.0;  // le ombre salgono di un quarto: il nero va a 64, il bianco resta
+    EXPECT_NEAR(corrected({0, 0, 0}, t)[0], 64, 1);
+    EXPECT_EQ(corrected({255, 255, 255}, t)[0], 255);
+    t = Transform{};
+    t.gain.level = 1.0;  // la luce raddoppia: il nero resta, il mezzo (64 -> 128) sale
+    EXPECT_EQ(corrected({0, 0, 0}, t)[0], 0);
+    EXPECT_NEAR(corrected({64, 64, 64}, t)[0], 128, 1);
+    EXPECT_EQ(corrected({200, 200, 200}, t)[0], 255);
+    t = Transform{};
+    t.gamma.level = 1.0;  // radice quadrata: nero e bianco restano, 64 -> ~128
+    EXPECT_EQ(corrected({0, 0, 0}, t)[0], 0);
+    EXPECT_EQ(corrected({255, 255, 255}, t)[0], 255);
+    EXPECT_NEAR(corrected({64, 64, 64}, t)[0], 128, 1);
+    t.gamma.level = -1.0;  // quadrato: 128 -> ~64
+    EXPECT_NEAR(corrected({128, 128, 128}, t)[0], 64, 1);
+}
+
+TEST(ColorCorrection, WheelColorsTheRightChannelsForBothOrders)
+{
+    Transform t;
+    t.lift.x = 1.0;  // rosso: il nero prende rosso (+0.125 = 32) e perde verde e blu (ma non va sotto lo zero)
+    EXPECT_EQ(corrected({0, 0, 0}, t, PixelOrder::Bgra), (std::array<int, 3>{0, 0, 32}));
+    EXPECT_EQ(corrected({0, 0, 0}, t, PixelOrder::Rgba), (std::array<int, 3>{32, 0, 0}));
+    // Il bianco resta bianco con qualsiasi lift.
+    EXPECT_EQ(corrected({255, 255, 255}, t), (std::array<int, 3>{255, 255, 255}));
+    // Verso l'alto (y): giallo-verde, il verde sale e il blu scende; il rosso (asse a 0 gradi) resta fermo.
+    t = Transform{};
+    t.gain.y = 1.0;
+    const auto up = corrected({100, 100, 100}, t, PixelOrder::Rgba);
+    EXPECT_EQ(up[0], 100);
+    EXPECT_GT(up[1], 100);
+    EXPECT_LT(up[2], 100);
+}
+
+TEST(ColorCorrection, TonesLeaveNeutralGrayNeutralWithColorlessWheel)
+{
+    Transform t;
+    t.shadows = 0.6;
+    t.highlights = -0.4;
+    t.gamma.level = 0.3;
+    const auto px = corrected({90, 90, 90}, t);
+    EXPECT_EQ(px[0], px[1]);
+    EXPECT_EQ(px[1], px[2]);
+}
+
 TEST(ColorCorrection, CompositeLayerAppliesColorWithoutTouchingTheSource)
 {
     constexpr int w = 64, h = 64;

@@ -235,6 +235,11 @@ TEST(TransformFile, SavesAndReloadsAndOldFilesStayOldVersion)
     t.saturation = 0.5;
     t.temperature = -0.75;
     t.tint = 0.125;
+    t.shadows = 0.3;
+    t.highlights = -0.45;
+    t.lift = {0.2, -0.3, 0.1};
+    t.gamma = {0.0, 0.0, -0.25};
+    t.gain = {-0.5, 0.4, 0.75};
     project.setTransform({id}, t);
     const std::string json = projectToJson("C:/prova/montaggio.evproj", project, view);
     EXPECT_EQ(parseJson(json)["versione"].asInteger(), kProjectFormatVersion);
@@ -319,6 +324,46 @@ TEST(Transform, ColorValuesAreLimitedAndNonFiniteGoNeutral)
     EXPECT_DOUBLE_EQ(n.saturation, 0.0);
     EXPECT_DOUBLE_EQ(n.temperature, 1.0);
     EXPECT_DOUBLE_EQ(n.tint, -1.0);
+}
+
+TEST(Transform, WheelsAndTonesAreLimited)
+{
+    Transform t;
+    t.shadows = 3.0;
+    t.highlights = std::nan("");
+    t.lift = {1.0, 1.0, 5.0};  // fuori dal disco: si riporta sul bordo, con la stessa direzione
+    t.gamma = {-0.3, 0.4, -2.0};
+    t.gain = {std::nan(""), 0.0, 0.5};
+    const Transform n = normalized(t);
+    EXPECT_DOUBLE_EQ(n.shadows, 1.0);
+    EXPECT_DOUBLE_EQ(n.highlights, 0.0);
+    EXPECT_NEAR(std::hypot(n.lift.x, n.lift.y), 1.0, 1e-12);
+    EXPECT_NEAR(n.lift.x, n.lift.y, 1e-12);
+    EXPECT_DOUBLE_EQ(n.lift.level, 1.0);
+    EXPECT_DOUBLE_EQ(n.gamma.x, -0.3);  // già dentro il disco: non cambia
+    EXPECT_DOUBLE_EQ(n.gamma.y, 0.4);
+    EXPECT_DOUBLE_EQ(n.gamma.level, -1.0);
+    EXPECT_DOUBLE_EQ(n.gain.x, 0.0);
+    EXPECT_DOUBLE_EQ(n.gain.level, 0.5);
+    // Ogni valore conta come correzione colore e non sposta l'immagine.
+    Transform one;
+    one.gamma.y = 0.1;
+    EXPECT_TRUE(one.hasColorCorrection());
+    EXPECT_FALSE(one.movesPicture());
+    Transform two;
+    two.shadows = -0.2;
+    EXPECT_TRUE(two.hasColorCorrection());
+}
+
+TEST(Transform, DescribeListsTonesAndWheels)
+{
+    Transform t;
+    t.shadows = 0.25;
+    t.highlights = -0.1;
+    t.lift.level = 0.5;
+    t.gain = {0.6, 0.8, 0.0};
+    const std::vector<std::string> expected = {"Ombre +25%", "Luci -10%", "Lift +50%", "Gain (colore 100%)"};
+    EXPECT_EQ(describeTransform(t), expected);
 }
 
 TEST(Transform, DescribeListsColorCorrection)

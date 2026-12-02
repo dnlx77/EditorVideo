@@ -38,6 +38,17 @@ enum class AnimParam : int
     Saturation,
     Temperature,
     Tint,
+    Highlights,   // luci e ombre (-1..1) e le tre ruote colore (x, y nel disco e livello, -1..1)
+    Shadows,
+    LiftX,
+    LiftY,
+    LiftLevel,
+    GammaX,
+    GammaY,
+    GammaLevel,
+    GainX,
+    GainY,
+    GainLevel,
     Count
 };
 inline constexpr std::size_t kAnimParamCount = static_cast<std::size_t>(AnimParam::Count);
@@ -176,7 +187,7 @@ enum class AnimGroup : int
     Rotation,
     Crop,  // i quattro lati
     Opacity,
-    Color,  // esposizione, contrasto, saturazione, temperatura e tinta
+    Color,  // tutta la correzione colore: esposizione, contrasto, saturazione, temperatura, tinta, luci/ombre e le tre ruote
 };
 inline constexpr int kAnimGroupCount = 6;
 std::vector<AnimParam> groupParams(AnimGroup group);
