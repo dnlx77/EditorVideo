@@ -53,6 +53,9 @@ int runManipTest(const QStringList& arguments, qsizetype at);
 
 // --speed-test: l'anteprima del Montaggio con pezzi a velocità diversa (vedi SpeedSelfTest.cpp).
 int runSpeedTest(const QStringList& arguments, qsizetype at);
+// --scope-test: gli scope del colore su fotogrammi generati (vedi ScopeSelfTest.cpp).
+int runScopeTest(const QStringList& arguments, qsizetype at);
+
 // --standby-test: il pezzo dopo si prepara in anticipo e al cambio non si riapre da capo (vedi StandbySelfTest.cpp).
 int runStandbyTest(const QStringList& arguments, qsizetype at);
 

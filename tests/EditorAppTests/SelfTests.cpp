@@ -738,6 +738,7 @@ constexpr CommandLineTest kTests[] = {
     {"--manip-test", runManipTest},
     {"--speed-test", runSpeedTest},
     {"--standby-test", runStandbyTest},
+    {"--scope-test", runScopeTest},
     {"--layer-test", runLayerTest},
     {"--layer-monitor-test", runLayerMonitorTest},
     {"--image-test", runImageTest},

@@ -6,6 +6,7 @@
 #include "EditorCore/AudioMixer.h"
 #include "EditorCore/GpuDevice.h"
 #include "EditorApp/PropertiesPanel.h"
+#include "EditorApp/ScopePanel.h"
 #include "EditorCore/StillImage.h"
 #include "EditorApp/TextEditorPanel.h"
 #include "EditorApp/GroupListPanel.h"
@@ -592,6 +593,18 @@ void MainWindow::buildPropertiesDock()
 {
     // Pannello Proprietà: a destra, il contenuto dipende da ciò che è scelto sulla linea del tempo.
     propertiesPanel_ = new PropertiesPanel;
+    // Gli scope del colore misurano il pezzo scelto da solo (V1 o livello), dopo la correzione, se si vede sul monitor.
+    propertiesPanel_->scopes()->source = [this]() -> std::optional<ScopePanel::Source> {
+        const AnimTarget target = animationTarget();
+        if (!target.valid || target.kind == AnimTarget::Kind::Text)
+            return std::nullopt;
+        ScopePanel::Source source;
+        std::shared_ptr<core::VideoFrame> frame;
+        if (!program_->scopeFrame(target.kind == AnimTarget::Kind::LayerPiece, target.id, frame, source.transform))
+            return std::nullopt;
+        source.frame = std::move(frame);
+        return source;
+    };
     propertiesPanel_->onTransformEdit = [this](const std::function<void(core::Transform&)>& edit, const std::string& field) {
         applyTransformEdit(edit, field);
     };

@@ -38,6 +38,8 @@
     <ClInclude Include="AnimColors.h" />
     <ClInclude Include="AnimMiniTimeline.h" />
     <ClInclude Include="ColorWheelWidget.h" />
+    <ClInclude Include="ScopePanel.h" />
+    <ClInclude Include="ScopeRender.h" />
     <ClInclude Include="CurveEditorWidget.h" />
     <ClInclude Include="AudioOutput.h" />
     <ClInclude Include="CurveEditorDialog.h" />
@@ -103,6 +105,8 @@
     <ClCompile Include="SequenceTimelineInput.cpp" />
     <ClCompile Include="AnimMiniTimeline.cpp" />
     <ClCompile Include="ColorWheelWidget.cpp" />
+    <ClCompile Include="ScopePanel.cpp" />
+    <ClCompile Include="ScopeRender.cpp" />
     <ClCompile Include="CurveEditorWidget.cpp" />
     <ClCompile Include="SequenceTimelineKeys.cpp" />
     <ClCompile Include="SequenceTimelinePaint.cpp" />

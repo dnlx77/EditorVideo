@@ -97,6 +97,11 @@ public:
     void setShowStats(bool on);  // vedi PlayerWidget::setShowStats (con in più i tempi della transizione)
     std::function<void(int divisor)> onPreviewQualityChosen;
 
+    // Gli scope del colore misurano il pezzo scelto: il suo fotogramma e la sua trasformazione sul cursore, solo se sta davvero
+    // sul monitor (V1: `layer` falso e `id` del pezzo, non in una transizione o in uno spazio vuoto; un livello sopra V1: `layer`
+    // vero e `id` del pezzo). false se non si vede.
+    bool scopeFrame(bool layer, int id, std::shared_ptr<core::VideoFrame>& frame, core::Transform& transform) const;
+
     std::function<void(double)> onPositionChanged;
     // Tratto già in memoria del pezzo mostrato, nei tempi della sequenza (from == to = niente), per la barretta celeste.
     std::function<void(double from, double to)> onCacheRangeChanged;
