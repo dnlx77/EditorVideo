@@ -142,6 +142,38 @@ int runTransformTest(const QStringList&, qsizetype)
         check(lastField == "ritaglioSinistra" && std::abs(applied.cropLeft - 0.25) < 1e-9, "il ritaglio è una frazione (25% = 0,25)");
         opacity->setValue(40.0);
         check(std::abs(applied.opacity - 0.4) < 1e-9, "l'opacità è una frazione (40% = 0,4)");
+        // Sezione «Colore»: esposizione in stop, gli altri in % (frazioni nella trasformazione), cursori e ripristino.
+        auto* exposure = child<QDoubleSpinBox>(panel, "esposizione");
+        auto* contrast = child<QDoubleSpinBox>(panel, "contrasto");
+        auto* saturation = child<QDoubleSpinBox>(panel, "saturazione");
+        auto* temperature = child<QDoubleSpinBox>(panel, "temperatura");
+        auto* tint = child<QDoubleSpinBox>(panel, "tinta");
+        check(exposure && contrast && saturation && temperature && tint, "i campi del colore ci sono");
+        if (exposure && contrast && saturation && temperature && tint) {
+            check(exposure->value() == 0.0 && contrast->value() == 0.0 && saturation->value() == 0.0, "il colore parte neutro");
+            exposure->setValue(1.25);
+            check(lastField == "esposizione" && std::abs(applied.exposure - 1.25) < 1e-9, "l'esposizione arriva in stop");
+            contrast->setValue(40.0);
+            check(lastField == "contrasto" && std::abs(applied.contrast - 0.4) < 1e-9, "il contrasto è una frazione (40% = 0,4)");
+            saturation->setValue(-50.0);
+            check(std::abs(applied.saturation + 0.5) < 1e-9, "la saturazione è una frazione (-50% = -0,5)");
+            temperature->setValue(30.0);
+            tint->setValue(-20.0);
+            check(std::abs(applied.temperature - 0.3) < 1e-9 && std::abs(applied.tint + 0.2) < 1e-9, "temperatura e tinta arrivano come frazioni");
+            auto* exposureSlider = child<QSlider>(panel, "esposizione_cursore");
+            check(exposureSlider != nullptr, "l'esposizione ha il cursore");
+            if (exposureSlider != nullptr) {
+                exposureSlider->setValue(-20);  // il cursore va a decimi di stop
+                check(std::abs(exposure->value() + 2.0) < 1e-9 && std::abs(applied.exposure + 2.0) < 1e-9, "il cursore dell'esposizione va a decimi di stop");
+            }
+            QToolButton* colorReset = panel.findChild<QToolButton*>(QStringLiteral("coloreRipristina"));
+            check(colorReset != nullptr, "c'è il ripristino del colore");
+            if (colorReset != nullptr) {
+                colorReset->click();
+                check(lastField == "colore_ripristina" && !applied.hasColorCorrection() && std::abs(applied.opacity - 0.4) < 1e-9,
+                      "il ripristino del colore azzera solo il colore");
+            }
+        }
         QToolButton* flip = nullptr;
         for (QToolButton* b : panel.findChildren<QToolButton*>()) {
             if (b->text().contains(QStringLiteral("↔")))
@@ -177,11 +209,16 @@ int runTransformTest(const QStringList&, qsizetype)
         other.scaleX = other.scaleY = 2.0;
         other.cropTop = 0.1;
         other.rotation = -12.5;
+        other.exposure = -0.5;
+        other.contrast = 0.25;
         panel.showTransform(other, 3);
         check(edits == before, "mostrare valori nuovi non conta come modifica");
         check(std::abs(scaleX->value() - 200.0) < 1e-9 && std::abs(child<QDoubleSpinBox>(panel, "ritaglioAlto")->value() - 10.0) < 1e-9
                   && std::abs(rotation->value() + 12.5) < 1e-9,
               "i campi mostrano i valori nuovi");
+        check(exposure != nullptr && contrast != nullptr && std::abs(exposure->value() + 0.5) < 1e-9 && std::abs(contrast->value() - 25.0) < 1e-9
+                  && std::abs(child<QSlider>(panel, "esposizione_cursore")->value() + 5) < 1e-9,
+              "i campi del colore mostrano i valori nuovi, anche il cursore");
         panel.showNothing(QStringLiteral("niente"));
         check(!TestAccess::showingTransform(panel), "senza pezzo scelto torna il messaggio");
 

@@ -110,6 +110,7 @@ private:
     {
         QDoubleSpinBox* spin = nullptr;
         QSlider* slider = nullptr;
+        double sliderScale = 1.0;  // valore del cursore = valore della casella * sliderScale
     };
     Row addRow(QVBoxLayout* into, const QString& label, double min, double max, double step, int decimals, const QString& suffix,
                int sliderMin, int sliderMax, double sliderScale, const char* name);
@@ -159,6 +160,14 @@ private:
     Row cropTop_;
     Row cropBottom_;
     Row opacity_;
+    // Correzione colore (non animabile finché non c'è la sua animazione): sezione «Colore», nascosta per le scritte.
+    Row exposure_;
+    Row contrast_;
+    Row saturation_;
+    Row temperature_;
+    Row tint_;
+    QWidget* colorSeparator_ = nullptr;
+    QWidget* colorSection_ = nullptr;
     QToolButton* flipH_ = nullptr;
     QToolButton* flipV_ = nullptr;
     struct AnimButtons
