@@ -32,12 +32,22 @@ struct Transform
     bool flipVertical = false;
     double opacity = 1.0;  // 0..1
 
+    // Correzione colore (tutti 0 = nessuna correzione). Valori in questo stesso spazio di lavoro, applicati sul
+    // fotogramma del file prima di scala/rotazione e fusione.
+    double exposure = 0.0;     // stop (EV): +1 raddoppia la luce, -1 la dimezza; -4..4
+    double contrast = 0.0;     // -1..1: -1 tutto grigio medio, +1 contrasto molto alto
+    double saturation = 0.0;   // -1..1: -1 bianco e nero, +1 colori al doppio
+    double temperature = 0.0;  // -1..1: negativo più freddo (blu), positivo più caldo (arancio)
+    double tint = 0.0;         // -1..1: negativo verso il verde, positivo verso il magenta
+
     bool operator==(const Transform&) const = default;
 
     // true se non cambia niente (tutti i valori di base).
     bool isIdentity() const { return *this == Transform{}; }
     // true se cambia la forma o la posizione dell'immagine (non solo l'opacità).
     bool movesPicture() const;
+    // true se c'è una correzione colore.
+    bool hasColorCorrection() const;
 };
 
 // Limiti dei valori.
@@ -45,6 +55,7 @@ inline constexpr double kMinScale = 0.01;
 inline constexpr double kMaxScale = 50.0;
 inline constexpr double kMaxPosition = 100000.0;
 inline constexpr double kMaxRotation = 3600.0;
+inline constexpr double kMaxExposure = 4.0;  // stop
 inline constexpr double kMaxCrop = 0.99;  // dopo il ritaglio resta almeno l'1% in larghezza e in altezza
 
 // I valori nei loro limiti: non finiti tornano al valore di base, scala/posizione/rotazione/opacità sono limitate,

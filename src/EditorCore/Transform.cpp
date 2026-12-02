@@ -32,7 +32,17 @@ bool Transform::movesPicture() const
 {
     Transform base;
     base.opacity = opacity;
+    base.exposure = exposure;
+    base.contrast = contrast;
+    base.saturation = saturation;
+    base.temperature = temperature;
+    base.tint = tint;
     return !(*this == base);
+}
+
+bool Transform::hasColorCorrection() const
+{
+    return exposure != 0.0 || contrast != 0.0 || saturation != 0.0 || temperature != 0.0 || tint != 0.0;
 }
 
 Transform normalized(Transform t)
@@ -45,6 +55,11 @@ Transform normalized(Transform t)
     limitPair(t.cropLeft, t.cropRight);
     limitPair(t.cropTop, t.cropBottom);
     t.opacity = std::clamp(finiteOr(t.opacity, 1.0), 0.0, 1.0);
+    t.exposure = std::clamp(finiteOr(t.exposure, 0.0), -kMaxExposure, kMaxExposure);
+    t.contrast = std::clamp(finiteOr(t.contrast, 0.0), -1.0, 1.0);
+    t.saturation = std::clamp(finiteOr(t.saturation, 0.0), -1.0, 1.0);
+    t.temperature = std::clamp(finiteOr(t.temperature, 0.0), -1.0, 1.0);
+    t.tint = std::clamp(finiteOr(t.tint, 0.0), -1.0, 1.0);
     return t;
 }
 
@@ -179,6 +194,18 @@ std::vector<std::string> describeTransform(const Transform& input)
         lines.push_back("Specchiato in verticale");
     if (t.opacity != base.opacity)
         lines.push_back("Opacità " + number(t.opacity * 100.0, 1) + "%");
+    // La correzione colore: stop per l'esposizione, percentuali con segno per gli altri.
+    const auto signedNumber = [](double value, int decimals) { return std::string(value > 0.0 ? "+" : "") + number(value, decimals); };
+    if (t.exposure != base.exposure)
+        lines.push_back("Esposizione " + signedNumber(t.exposure, 2) + " EV");
+    if (t.contrast != base.contrast)
+        lines.push_back("Contrasto " + signedNumber(t.contrast * 100.0, 0) + "%");
+    if (t.saturation != base.saturation)
+        lines.push_back("Saturazione " + signedNumber(t.saturation * 100.0, 0) + "%");
+    if (t.temperature != base.temperature)
+        lines.push_back("Temperatura " + signedNumber(t.temperature * 100.0, 0) + "%");
+    if (t.tint != base.tint)
+        lines.push_back("Tinta " + signedNumber(t.tint * 100.0, 0) + "%");
     return lines;
 }
 

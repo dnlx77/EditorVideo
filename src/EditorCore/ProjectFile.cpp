@@ -189,6 +189,16 @@ JsonValue transformToJson(const Transform& t)
         o["specchioVerticale"] = true;
     if (t.opacity != base.opacity)
         o["opacita"] = t.opacity;
+    if (t.exposure != base.exposure)
+        o["esposizione"] = t.exposure;
+    if (t.contrast != base.contrast)
+        o["contrasto"] = t.contrast;
+    if (t.saturation != base.saturation)
+        o["saturazione"] = t.saturation;
+    if (t.temperature != base.temperature)
+        o["temperatura"] = t.temperature;
+    if (t.tint != base.tint)
+        o["tinta"] = t.tint;
     return o;
 }
 
@@ -310,6 +320,11 @@ Transform transformFromJson(const JsonValue& v)
     flag("specchioOrizzontale", t.flipHorizontal);
     flag("specchioVerticale", t.flipVertical);
     number("opacita", t.opacity);
+    number("esposizione", t.exposure);
+    number("contrasto", t.contrast);
+    number("saturazione", t.saturation);
+    number("temperatura", t.temperature);
+    number("tinta", t.tint);
     return normalized(t);
 }
 
