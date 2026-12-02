@@ -48,6 +48,7 @@
     <ClInclude Include="Animation.h" />
     <ClInclude Include="TransformManip.h" />
     <ClInclude Include="ColorCorrection.h" />
+    <ClInclude Include="ScopeData.h" />
     <ClInclude Include="ColorCurves.h" />
     <ClInclude Include="ColorPresets.h" />
     <ClInclude Include="CubeLut.h" />
@@ -113,6 +114,7 @@
     <ClCompile Include="Animation.cpp" />
     <ClCompile Include="TransformManip.cpp" />
     <ClCompile Include="ColorCorrection.cpp" />
+    <ClCompile Include="ScopeData.cpp" />
     <ClCompile Include="ColorCurves.cpp" />
     <ClCompile Include="ColorPresets.cpp" />
     <ClCompile Include="CubeLut.cpp" />
