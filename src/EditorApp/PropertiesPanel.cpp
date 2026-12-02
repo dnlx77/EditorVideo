@@ -2,6 +2,7 @@
 #include "EditorApp/AnimColors.h"
 #include "EditorApp/ColorWheelWidget.h"
 #include "EditorApp/CurveEditorWidget.h"
+#include "EditorCore/ColorPresets.h"
 #include "EditorCore/CubeLut.h"
 #include "EditorCore/PathUtil.h"
 #include "EditorApp/TextEditorPanel.h"
@@ -514,17 +515,25 @@ QWidget* PropertiesPanel::buildTransformPage()
     // Colore: esposizione, contrasto, saturazione, temperatura, tinta (0 = nessuna correzione), con un rombo per tutta la sezione.
     // Il ripristino azzera i cinque valori (e l'animazione, se c'è).
     {
-        QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) {
-            t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
-            t.shadows = t.highlights = 0.0;
-            t.lift = t.gamma = t.gain = core::ColorWheel{};
-            t.lutFile.clear();
-            t.lutIntensity = 1.0;
-            t.curves = core::ColorCurves{};
-        });
+        QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) { core::resetColor(t); });
         // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
         colorSection_ = root->itemAt(root->count() - 1)->widget();
         colorSeparator_ = root->itemAt(root->count() - 2)->widget();
+
+        // I look pronti: un menu che sostituisce tutta la correzione colore (si ritocca poi coi comandi sotto).
+        auto* presetColor = new QToolButton;
+        presetColor->setObjectName(QStringLiteral("presetColore"));
+        presetColor->setText(QStringLiteral("Look ▾"));
+        presetColor->setPopupMode(QToolButton::InstantPopup);
+        presetColor->setToolTip(QStringLiteral("Look pronti: sostituiscono tutta la correzione colore del pezzo, che si ritocca poi coi comandi qui sotto"));
+        auto* presetMenu = new QMenu(presetColor);
+        const std::vector<core::ColorPreset>& presets = core::colorPresets();
+        for (std::size_t i = 0; i < presets.size(); ++i) {
+            QAction* action = presetMenu->addAction(QString::fromStdString(presets[i].name));
+            connect(action, &QAction::triggered, this, [this, i] { edited("preset", [i](core::Transform& t) { core::applyColorPreset(t, i); }); });
+        }
+        presetColor->setMenu(presetMenu);
+        v->addWidget(presetColor, 0, Qt::AlignLeft);
 
         exposure_ = addRow(v, QStringLiteral("Esposizione"), -core::kMaxExposure, core::kMaxExposure, 0.05, 2, QStringLiteral(" EV"),
                            -40, 40, 10.0, "esposizione");

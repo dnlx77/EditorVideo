@@ -153,6 +153,15 @@ La finestra è divisa così:
 - Il menu **Animazione ▾** del pannello crea in un passo le animazioni più comuni, con le chiavi all'inizio e alla fine del pezzo: zoom lento avanti o indietro, panoramica verso sinistra o destra, dissolvenza in apertura o in chiusura (per le scritte anche entrate e uscite). Poi si ritoccano con i rombi.
 - Trasformazioni e animazioni si vedono nel monitor e si **esportano**: si ricodificano solo i tratti che ne hanno una (o dove ci sono più livelli sovrapposti); il resto resta copiato.
 
+#### Correzione colore
+
+- La sezione **Colore** del pannello Proprietà corregge il colore di ogni pezzo video e immagine (le scritte hanno già i loro colori). Tutti i valori a zero = nessuna correzione; **↺** li azzera tutti. **Look ▾** in cima mette un look pronto (Cinematografico, Caldo, Freddo, Vivace, Bianco e nero, Sbiadito, Drammatico, Giorno luminoso): sostituisce tutta la correzione colore del pezzo, che si ritocca poi coi comandi.
+- **Esposizione** (in stop: +1 raddoppia la luce) e **Temperatura** e **Tinta** (bilanciamento del bianco) lavorano sulla luce lineare; poi **Contrasto** (attorno al grigio medio), **Ombre** e **Luci** (schiariscono o scuriscono solo le parti scure o chiare: nero e bianco restano), le tre ruote **Lift** (ombre), **Gamma** (mezzitoni) e **Gain** (luci), e la **Saturazione**. Ogni ruota ha il puntino della tinta (più lontano dal centro = più forte; doppio clic = centro) e il livello del tono.
+- **LUT**: il pulsante sceglie un file **.cube** (3D, o 1D che si converte in un cubo da 33 lati); **Intensità** dice quanto vale (0-100%) e **✕** la toglie. Si applica dopo tutte le altre correzioni. Il percorso del file si salva nel progetto (assoluto: se lo sposti su un altro PC va riscelta; se il file non si legge il pulsante mostra ⚠).
+- **Curve RGB** (▸ in fondo alla sezione): quattro curve, master e rosso, verde, blu, dopo la LUT. Clic nel vuoto aggiunge un punto (fino a 16), trascinare lo sposta, doppio clic o clic destro lo toglie (gli estremi si muovono solo in verticale); **↺** riporta la curva scelta alla diagonale. Fra i punti la curva non rimbalza mai fuori dai valori dei punti.
+- Tutti i valori, tranne le curve, si **animano** con lo stesso rombo (giallo) del gruppo Colore, come la trasformazione. Le curve valgono per tutto il pezzo.
+- Si vede nel monitor e si esporta, con la CPU e con la **scheda video** (stessi risultati, entro la quantizzazione: una prova della CI li confronta). L'esportazione usa lo spazio colore giusto (BT.601 o BT.709 secondo il file e l'altezza) e lo scrive nel file.
+
 ### Immagini
 
 - Si aggiungono come i video (trascinandole da Esplora file o dall'elenco dei file, o con **File > Aggiungi file**): **PNG, JPG, BMP, WebP, TIFF** e **GIF** (di una GIF animata si usa solo il primo quadro). Nell'elenco dei file stanno sotto «Immagini». L'orientamento EXIF è applicato e la trasparenza resta.
