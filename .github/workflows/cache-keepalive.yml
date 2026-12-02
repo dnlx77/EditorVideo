@@ -1,0 +1,50 @@
+name: Tieni viva la cache di vcpkg
+
+# GitHub cancella le cache che nessuno usa da 7 giorni. Quella di vcpkg (Qt e FFmpeg già compilati) vale ore di
+# compilazione: se per una settimana non c'è nessuna esecuzione della CI, la prima dopo la pausa ricompila tutto
+# (più di due ore invece di pochi minuti). Questo flusso la ripristina ogni 3 giorni, senza compilare niente, solo per
+# segnarla come usata. Gira sul ramo principale (le pianificazioni girano lì), lo stesso che la salva.
+
+on:
+  schedule:
+    - cron: '17 5 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    # Windows come la CI: la cache è legata al sistema e al percorso, un'altra non la troverebbe.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
+    env:
+      # Uguali a build.yml (stessi nome, triplet e commit di vcpkg: devono dare la stessa chiave e lo stesso percorso).
+      VCPKG_CACHE_NAME: vcpkg-cache
+      VCPKG_TRIPLET: x64-windows-release
+      VCPKG_COMMIT: 469a0504e4a6ebf6173d1c0f51a7fa34c382fd43
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Percorso della cache
+        shell: pwsh
+        run: |
+          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_WORKSPACE\$env:VCPKG_CACHE_NAME" >> $env:GITHUB_ENV
+
+      - name: Ripristina la cache di vcpkg
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          # Come in build.yml, ma senza la parte della singola esecuzione: la chiave esatta non esiste mai e si
+          # prende la cache più recente con questo prefisso.
+          key: vcpkg-${{ env.VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-keepalive-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ env.VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json') }}-
+            vcpkg-${{ env.VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT }}-
+
+      - name: Esito
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -File -ErrorAction SilentlyContinue)
+          Write-Output "Cache ripristinata: '${{ steps.restore.outputs.cache-matched-key }}' ($($files.Count) pacchetti)"
+          if ($files.Count -eq 0) {
+            Write-Output "::warning::Nessuna cache di vcpkg trovata: la prossima CI sul ramo principale la ricostruisce e la salva."
+          }
