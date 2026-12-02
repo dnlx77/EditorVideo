@@ -201,8 +201,8 @@ void GpuFrameConverter::Impl::pass(ID3D11RenderTargetView* target, int vx, int v
     context->IASetInputLayout(nullptr);
     context->VSSetShader(vs.Get(), nullptr, 0);
     context->PSSetShader(shader, nullptr, 0);
-    ID3D11Buffer* constants[2] = {params.Get(), layerParams.Get()};
-    context->PSSetConstantBuffers(0, 2, constants);
+    ID3D11Buffer* constants[3] = {params.Get(), layerParams.Get(), colorParams.Get()};
+    context->PSSetConstantBuffers(0, 3, constants);
     ID3D11SamplerState* samplers[2] = {sampler.Get(), borderSampler.Get()};
     context->PSSetSamplers(0, 2, samplers);
     context->PSSetShaderResources(0, viewCount, views);
