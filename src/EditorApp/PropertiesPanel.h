@@ -29,6 +29,8 @@ class QVBoxLayout;
 
 namespace editor::app {
 
+class ColorWheelWidget;
+
 // Il pannello "Proprietà", agganciato a destra: il contenuto dipende dall'oggetto scelto sulla linea del tempo. Per ora ha
 // tre pagine: nessun oggetto (un messaggio), un pezzo video (le sue trasformazioni: scala, posizione, rotazione, ritaglio,
 // aspetto) e una scritta (il suo editor). Le altre (transizioni) si aggiungono come pagine.
@@ -166,6 +168,17 @@ private:
     Row saturation_;
     Row temperature_;
     Row tint_;
+    Row shadows_;
+    Row highlights_;
+    // Le tre ruote (lift = ombre, gamma = mezzitoni, gain = luci): la ruota della tinta e la casella del livello.
+    struct Wheel
+    {
+        ColorWheelWidget* widget = nullptr;
+        QDoubleSpinBox* level = nullptr;
+    };
+    Wheel lift_;
+    Wheel gamma_;
+    Wheel gain_;
     QWidget* colorSeparator_ = nullptr;
     QWidget* colorSection_ = nullptr;
     QToolButton* flipH_ = nullptr;

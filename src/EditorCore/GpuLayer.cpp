@@ -35,11 +35,15 @@ cbuffer Layer : register(b1)
     float4 misc;    // opacità, livello di mip, larghezza e altezza del file
 };
 // Correzione colore del livello (stessi numeri di colorGains(), ColorCorrection.h): gains.rgb = guadagni della luce lineare per
-// canale (esposizione e bilanciamento del bianco), gains.w = contrasto, grade.x = saturazione, grade.w = 1 se c'è una correzione.
+// canale (esposizione e bilanciamento del bianco), gains.w = contrasto, grade.x = saturazione, grade.y = ombre, grade.z = luci,
+// grade.w = 1 se c'è una correzione; lift, gainV e gammaE (rgb) = i valori per canale delle tre ruote.
 cbuffer Color : register(b2)
 {
     float4 gains;
     float4 grade;
+    float4 lift;
+    float4 gainV;
+    float4 gammaE;
 };
 Texture2D<float4> layerTex : register(t3);
 Texture2D<float4> fromTex : register(t2);  // transizioni: il fotogramma che finisce (layerTex è quello che inizia)
@@ -52,12 +56,16 @@ float3 srgbToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055
 float3 linearToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
 
 // Come ColorLut sulla CPU: esposizione e bilanciamento del bianco sulla luce lineare, contrasto attorno al grigio medio,
-// saturazione sulla luminanza BT.709.
+// luci e ombre, lift, gain e gamma, saturazione sulla luminanza BT.709.
 float3 correctColor(float3 c)
 {
     c = srgbToLinear(saturate(c)) * gains.rgb;
     c = linearToSrgb(saturate(c));
     c = saturate(0.5 + (c - 0.5) * gains.w);
+    c = saturate(c + 0.14 * (grade.y * (6.75 * c * (1.0 - c) * (1.0 - c)) + grade.z * (6.75 * c * c * (1.0 - c))));
+    c = saturate(c + lift.rgb * (1.0 - c));
+    c = saturate(c * gainV.rgb);
+    c = pow(c, gammaE.rgb);
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
     return saturate(luma + (c - luma) * grade.x);
 }
@@ -253,7 +261,7 @@ bool GpuFrameConverter::Impl::ensureLayerResources()
     bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &layerParams)))
         return false;
-    bufferDesc.ByteWidth = 2 * 16;  // la correzione colore (b2)
+    bufferDesc.ByteWidth = 5 * 16;  // la correzione colore (b2)
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &colorParams)))
         return false;
     // Colore del livello sopra quello che c'è, con la copertura come alfa; l'alfa del fotogramma non cambia.
@@ -505,9 +513,12 @@ bool GpuFrameConverter::Impl::drawLayerView(ID3D11ShaderResourceView* view, int 
     context->UpdateSubresource(layerParams.Get(), 0, nullptr, values, 0, 0);
     // La correzione colore del pezzo: sempre scritta (anche neutra), così il livello non usa i valori di quello prima.
     const ColorGains cg = colorGains(t);
-    const float color[8] = {static_cast<float>(cg.red), static_cast<float>(cg.green), static_cast<float>(cg.blue),
-                            static_cast<float>(cg.contrast), static_cast<float>(cg.saturation), 0.0f, 0.0f,
-                            t.hasColorCorrection() ? 1.0f : 0.0f};
+    const float color[20] = {static_cast<float>(cg.red), static_cast<float>(cg.green), static_cast<float>(cg.blue),
+                             static_cast<float>(cg.contrast), static_cast<float>(cg.saturation), static_cast<float>(cg.shadows),
+                             static_cast<float>(cg.highlights), t.hasColorCorrection() ? 1.0f : 0.0f,
+                             static_cast<float>(cg.lift[0]), static_cast<float>(cg.lift[1]), static_cast<float>(cg.lift[2]), 0.0f,
+                             static_cast<float>(cg.gain[0]), static_cast<float>(cg.gain[1]), static_cast<float>(cg.gain[2]), 0.0f,
+                             static_cast<float>(cg.gammaExp[0]), static_cast<float>(cg.gammaExp[1]), static_cast<float>(cg.gammaExp[2]), 0.0f};
     context->UpdateSubresource(colorParams.Get(), 0, nullptr, color, 0, 0);
     ID3D11ShaderResourceView* views[4] = {nullptr, nullptr, nullptr, view};
     pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 4, layerBlend.Get());

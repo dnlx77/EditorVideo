@@ -25,12 +25,25 @@ struct ColorGains
     double blue = 1.0;
     double contrast = 1.0;    // fattore attorno al grigio medio (0.5, nello spazio dei valori dello schermo)
     double saturation = 1.0;  // 0 = bianco e nero, 1 = com'è, 2 = doppio
+    // Toni, dopo il contrasto e per canale (rosso, verde, blu), sul valore y dello schermo (0..1):
+    //   1. luci e ombre: y += 0.14 * (ombre * peso ombre(y) + luci * peso luci(y)), con pesi a campana (picco 1 a un terzo e a due terzi);
+    //   2. lift: y += lift * (1 - y);   3. gain: y *= gain;   4. gamma: y = y ^ gammaExp.
+    double shadows = 0.0;     // -1..1
+    double highlights = 0.0;  // -1..1
+    std::array<double, 3> lift{0.0, 0.0, 0.0};
+    std::array<double, 3> gain{1.0, 1.0, 1.0};
+    std::array<double, 3> gammaExp{1.0, 1.0, 1.0};
 };
+
+// I due pesi a campana di luci e ombre (picco 1): l'ombra in basso, la luce in alto; 0 ai due estremi del tono.
+inline double shadowWeight(double y) { return 6.75 * y * (1.0 - y) * (1.0 - y); }
+inline double highlightWeight(double y) { return 6.75 * y * y * (1.0 - y); }
+inline constexpr double kToneStrength = 0.14;
 // Dai valori di `t` (normalizzati): vedi i commenti di Transform per il significato e i limiti.
 ColorGains colorGains(const Transform& t);
 
-// La correzione precalcolata per pixel a 8 bit: una tabella da 256 valori per canale (esposizione, bilanciamento del bianco
-// e contrasto: si fanno sulla luce lineare e poi di nuovo nello spazio dello schermo, sRGB) e la saturazione sulla
+// La correzione precalcolata per pixel a 8 bit: una tabella da 256 valori per canale (esposizione e bilanciamento del bianco
+// sulla luce lineare, poi nello spazio dello schermo, sRGB: contrasto, luci e ombre, lift, gain e gamma) e la saturazione sulla
 // luminanza BT.709. Le tabelle sono indicizzate per posizione del byte nel pixel (0, 1, 2), quindi vale per BGRA e RGBA.
 struct ColorLut
 {

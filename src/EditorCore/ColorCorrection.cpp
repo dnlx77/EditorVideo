@@ -34,6 +34,19 @@ ColorGains colorGains(const Transform& input)
     // Contrasto: -1 = tutto grigio medio, 0 = com'è, +1 = quattro volte.
     g.contrast = t.contrast < 0.0 ? 1.0 + t.contrast : 1.0 + 3.0 * t.contrast;
     g.saturation = 1.0 + t.saturation;
+    g.shadows = t.shadows;
+    g.highlights = t.highlights;
+    // Le tre ruote: per canale, il livello più metà della distanza del punto dall'asse di quel colore (rosso a destra, verde a
+    // 120°, blu a 240°; le tre somme dei colori danno zero, quindi il grigio resta grigio).
+    const auto channel = [](const ColorWheel& w, int c) {
+        const double offset = c == 0 ? w.x : (c == 1 ? -0.5 * w.x + 0.8660254037844386 * w.y : -0.5 * w.x - 0.8660254037844386 * w.y);
+        return w.level + 0.5 * offset;
+    };
+    for (int c = 0; c < 3; ++c) {
+        g.lift[static_cast<std::size_t>(c)] = 0.25 * channel(t.lift, c);
+        g.gain[static_cast<std::size_t>(c)] = std::pow(2.0, channel(t.gain, c));
+        g.gammaExp[static_cast<std::size_t>(c)] = std::pow(2.0, -channel(t.gamma, c));
+    }
     return g;
 }
 
@@ -48,10 +61,17 @@ ColorLut::ColorLut(const Transform& t, PixelOrder order)
     const ColorGains g = colorGains(t);
     // Il guadagno di ogni posizione del byte: con BGRA la 0 è il blu, con RGBA il rosso.
     const double gain[3] = {order == PixelOrder::Bgra ? g.blue : g.red, g.green, order == PixelOrder::Bgra ? g.red : g.blue};
+    // Gli indici dei canali di colore (0 rosso, 1 verde, 2 blu) di ogni posizione del byte.
+    const int color[3] = {order == PixelOrder::Bgra ? 2 : 0, 1, order == PixelOrder::Bgra ? 0 : 2};
     for (int c = 0; c < 3; ++c) {
+        const std::size_t k = static_cast<std::size_t>(color[c]);
         for (int v = 0; v < 256; ++v) {
             double y = linearToSrgb(srgbToLinear(v / 255.0) * gain[c]);
             y = std::clamp(0.5 + (y - 0.5) * g.contrast, 0.0, 1.0);
+            y = std::clamp(y + kToneStrength * (g.shadows * shadowWeight(y) + g.highlights * highlightWeight(y)), 0.0, 1.0);
+            y = std::clamp(y + g.lift[k] * (1.0 - y), 0.0, 1.0);
+            y = std::clamp(y * g.gain[k], 0.0, 1.0);
+            y = std::pow(y, g.gammaExp[k]);
             table[c][v] = static_cast<std::uint8_t>(std::lround(y * 255.0));
         }
     }
