@@ -66,6 +66,7 @@ PropertiesPanel::Row PropertiesPanel::addRow(QVBoxLayout* into, const QString& l
                                              double sliderScale, const char* name)
 {
     Row row;
+    row.sliderScale = sliderScale;
     row.spin = new QDoubleSpinBox;
     row.spin->setRange(min, max);
     row.spin->setSingleStep(step);
@@ -81,7 +82,7 @@ PropertiesPanel::Row PropertiesPanel::addRow(QVBoxLayout* into, const QString& l
     auto* line = new QHBoxLayout;
     line->setSpacing(4);
     auto* caption = new QLabel(label);
-    caption->setFixedWidth(60);
+    caption->setFixedWidth(70);
     line->addWidget(caption);
     line->addWidget(row.spin);
     if (sliderMax > sliderMin) {
@@ -474,6 +475,66 @@ QWidget* PropertiesPanel::buildTransformPage()
     connect(flipH_, &QToolButton::toggled, this, [this](bool on) { edited("specchioOrizzontale", [on](core::Transform& t) { t.flipHorizontal = on; }); });
     connect(flipV_, &QToolButton::toggled, this, [this](bool on) { edited("specchioVerticale", [on](core::Transform& t) { t.flipVertical = on; }); });
 
+    // Colore: esposizione, contrasto, saturazione, temperatura, tinta (0 = nessuna correzione). Niente rombi: l'animazione dei
+    // valori colore non c'è ancora. Il ripristino azzera i cinque valori.
+    {
+        auto* separator = new QFrame;
+        separator->setFrameShape(QFrame::HLine);
+        separator->setFrameShadow(QFrame::Plain);
+        separator->setEnabled(false);
+        root->addSpacing(2);
+        root->addWidget(separator);
+        auto* section = new QWidget;
+        auto* v = new QVBoxLayout(section);
+        v->setContentsMargins(0, 0, 0, 0);
+        v->setSpacing(2);
+        auto* header = new QHBoxLayout;
+        auto* heading = new QLabel(QStringLiteral("Colore"));
+        QFont bold = heading->font();
+        bold.setBold(true);
+        heading->setFont(bold);
+        header->addWidget(heading);
+        header->addStretch(1);
+        auto* reset = new QToolButton;
+        reset->setText(QStringLiteral("↺"));
+        reset->setToolTip(QStringLiteral("Ripristina il colore (nessuna correzione)"));
+        reset->setObjectName(QStringLiteral("coloreRipristina"));
+        reset->setAutoRaise(true);
+        reset->setFixedSize(18, 18);
+        connect(reset, &QToolButton::clicked, this, [this] {
+            edited("colore_ripristina", [](core::Transform& t) {
+                t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
+            });
+        });
+        header->addWidget(reset);
+        v->addLayout(header);
+        root->addWidget(section);
+        colorSeparator_ = separator;
+        colorSection_ = section;
+
+        exposure_ = addRow(v, QStringLiteral("Esposizione"), -core::kMaxExposure, core::kMaxExposure, 0.05, 2, QStringLiteral(" EV"),
+                           -40, 40, 10.0, "esposizione");
+        exposure_.spin->setToolTip(QStringLiteral("In stop: +1 raddoppia la luce, -1 la dimezza"));
+        connect(exposure_.spin, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+            edited("esposizione", [value](core::Transform& t) { t.exposure = value; });
+        });
+        const auto percentRow = [&](Row& row, const QString& label, const char* name, double core::Transform::*member, const QString& tip) {
+            row = addRow(v, label, -100.0, 100.0, 1.0, 0, QStringLiteral(" %"), -100, 100, 1.0, name);
+            row.spin->setToolTip(tip);
+            connect(row.spin, &QDoubleSpinBox::valueChanged, this, [this, name, member](double value) {
+                edited(name, [value, member](core::Transform& t) { t.*member = value / 100.0; });
+            });
+        };
+        percentRow(contrast_, QStringLiteral("Contrasto"), "contrasto", &core::Transform::contrast,
+                   QStringLiteral("-100% tutto grigio, +100% contrasto molto alto"));
+        percentRow(saturation_, QStringLiteral("Saturazione"), "saturazione", &core::Transform::saturation,
+                   QStringLiteral("-100% bianco e nero, +100% colori al doppio"));
+        percentRow(temperature_, QStringLiteral("Temperatura"), "temperatura", &core::Transform::temperature,
+                   QStringLiteral("Negativa più fredda (blu), positiva più calda (arancio)"));
+        percentRow(tint_, QStringLiteral("Tinta"), "tinta", &core::Transform::tint,
+                   QStringLiteral("Negativa verso il verde, positiva verso il magenta"));
+    }
+
     root->addStretch(1);
     return page;
 }
@@ -650,6 +711,8 @@ void PropertiesPanel::attachBody(bool toText)
     textHeading_->setVisible(toText);
     cropSeparator_->setVisible(!toText);
     cropSection_->setVisible(!toText);
+    colorSeparator_->setVisible(!toText);  // la correzione colore è dei pezzi video e delle immagini, non delle scritte
+    colorSection_->setVisible(!toText);
     fitButton_->setVisible(!toText);
     fillButton_->setVisible(!toText);
     for (QAction* pan : panActions_)
@@ -694,7 +757,7 @@ void PropertiesPanel::updateTransformControls(const core::Transform& t, int coun
         }
         if (row.slider != nullptr) {
             const QSignalBlocker blockSlider(row.slider);
-            row.slider->setValue(static_cast<int>(std::lround(value)));
+            row.slider->setValue(static_cast<int>(std::lround(value * row.sliderScale)));
         }
     };
     set(scaleX_, t.scaleX * 100.0);
@@ -707,6 +770,11 @@ void PropertiesPanel::updateTransformControls(const core::Transform& t, int coun
     set(cropTop_, t.cropTop * 100.0);
     set(cropBottom_, t.cropBottom * 100.0);
     set(opacity_, t.opacity * 100.0);
+    set(exposure_, t.exposure);
+    set(contrast_, t.contrast * 100.0);
+    set(saturation_, t.saturation * 100.0);
+    set(temperature_, t.temperature * 100.0);
+    set(tint_, t.tint * 100.0);
     {
         const QSignalBlocker a(flipH_);
         const QSignalBlocker b(flipV_);
