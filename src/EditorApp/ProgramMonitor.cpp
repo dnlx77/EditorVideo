@@ -376,6 +376,30 @@ core::Transform ProgramMonitor::v1Transform() const
     return core::evaluateTransform(f.transform, f.animation, fileTime);
 }
 
+bool ProgramMonitor::scopeFrame(bool layer, int id, std::shared_ptr<core::VideoFrame>& frame, core::Transform& transform) const
+{
+    frame.reset();
+    if (showingSource_)
+        return false;
+    if (layer) {
+        for (std::size_t i = 0; i < lastLayers_.size() && i < lastLayerIds_.size(); ++i) {
+            if (lastLayerIds_[i] == id && lastLayers_[i].frame != nullptr) {
+                frame = lastLayers_[i].frame;
+                transform = lastLayers_[i].transform;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (transitionId_ != 0 || gapIndex_ >= 0 || index_ < 0 || index_ >= static_cast<int>(project_.sequence().fragments().size()))
+        return false;
+    if (project_.sequence().fragments()[static_cast<std::size_t>(index_)].id != id)
+        return false;
+    frame = player_->currentFrame();
+    transform = v1Transform();
+    return frame != nullptr;
+}
+
 core::Transform ProgramMonitor::layerPieceTransform(const core::LayerPiece& piece) const
 {
     if (piece.animation.empty())

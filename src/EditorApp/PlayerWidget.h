@@ -133,6 +133,8 @@ public:
     QRectF imageRect() const;
     // Misura del fotogramma decodificato mostrato (vuota se non c'è); conta solo la forma.
     QSize currentFrameSize() const;
+    // Il fotogramma decodificato mostrato (condiviso, da non modificare), nullptr se non c'è.
+    std::shared_ptr<core::VideoFrame> currentFrame() const;
     // La trasformazione con cui è disegnato il fotogramma di V1 (Transform{} se è disegnato senza): per le prove.
     core::Transform drawnTransform() const;
     void updateOverlay();

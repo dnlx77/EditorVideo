@@ -2,6 +2,7 @@
 #include "EditorApp/AnimColors.h"
 #include "EditorApp/ColorWheelWidget.h"
 #include "EditorApp/CurveEditorWidget.h"
+#include "EditorApp/ScopePanel.h"
 #include "EditorCore/ColorPresets.h"
 #include "EditorCore/CubeLut.h"
 #include "EditorCore/PathUtil.h"
@@ -560,6 +561,11 @@ QWidget* PropertiesPanel::buildTransformPage()
                    QStringLiteral("Positive schiariscono le parti scure, negative le scuriscono (nero e bianco restano)"));
         percentRow(highlights_, QStringLiteral("Luci"), "luci", &core::Transform::highlights,
                    QStringLiteral("Positive schiariscono le parti chiare, negative le scuriscono (nero e bianco restano)"));
+
+        // Gli scope (due, uno sopra l'altro) del pezzo che si sta correggendo, sopra le ruote.
+        scopes_ = new ScopePanel;
+        scopes_->setObjectName(QStringLiteral("scope"));
+        v->addWidget(scopes_);
 
         // Le tre ruote: ombre (lift), mezzitoni (gamma), luci (gain). Ognuna ha la ruota della tinta e il livello del tono.
         auto* wheels = new QHBoxLayout;

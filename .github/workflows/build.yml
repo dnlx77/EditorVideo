@@ -251,6 +251,12 @@ jobs:
           # monitor e il pannello a destra nella finestra.
           & ci\run-editorvideo.ps1 -Name trasformazioni -Arguments '--transform-test'
 
+      - name: Prova degli scope del colore
+        shell: pwsh
+        run: |
+          # Forma d'onda, parade, vettorscopio e istogramma su fotogrammi generati: misura dopo la correzione, ridisegno solo se cambia.
+          & ci\run-editorvideo.ps1 -Name scope -Arguments '--scope-test'
+
       - name: Prova dei manipolatori sul monitor
         shell: pwsh
         run: |

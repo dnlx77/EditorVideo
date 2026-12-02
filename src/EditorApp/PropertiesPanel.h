@@ -31,6 +31,7 @@ namespace editor::app {
 
 class ColorWheelWidget;
 class CurveEditorWidget;
+class ScopePanel;
 
 // Il pannello "Proprietà", agganciato a destra: il contenuto dipende dall'oggetto scelto sulla linea del tempo. Per ora ha
 // tre pagine: nessun oggetto (un messaggio), un pezzo video (le sue trasformazioni: scala, posizione, rotazione, ritaglio,
@@ -57,6 +58,8 @@ public:
     void showTransform(const core::Transform& transform, int count, const AnimationState& animation);
     // La mini linea del tempo delle chiavi del pezzo (vuota/nascosta senza animazione): MainWindow ne mette i dati e le azioni.
     AnimMiniTimeline* miniTimeline() const { return mini_; }
+    // Gli scope del colore (nella sezione «Colore», sopra le ruote): MainWindow ne dà il pezzo da misurare.
+    ScopePanel* scopes() const { return scopes_; }
     // La pagina delle scritte con in più la sezione «Trasforma» (scala, posizione, rotazione, specchio, opacità, con rombi e mini
     // linea del tempo: gli stessi controlli dei pezzi video, senza ritaglio) in fondo all'editor della scritta. I valori sono
     // quelli della trasformazione della scritta sul cursore.
@@ -180,6 +183,7 @@ private:
         ColorWheelWidget* widget = nullptr;
         QDoubleSpinBox* level = nullptr;
     };
+    ScopePanel* scopes_ = nullptr;
     Wheel lift_;
     Wheel gamma_;
     Wheel gain_;

@@ -103,6 +103,7 @@ public:
     }
     QRectF imageRect() const { return imageRect_; }
     QSize frameSize() const { return frame_ ? QSize(frame_->width, frame_->height) : QSize(); }
+    std::shared_ptr<core::VideoFrame> frame() const { return frame_; }
 
     core::Transform drawnTransform() const { return transformed_ ? transform_ : core::Transform{}; }
 
@@ -825,6 +826,11 @@ core::Transform PlayerWidget::drawnTransform() const
 QSize PlayerWidget::currentFrameSize() const
 {
     return view_->frameSize();
+}
+
+std::shared_ptr<core::VideoFrame> PlayerWidget::currentFrame() const
+{
+    return view_->frame();
 }
 
 void PlayerWidget::updateOverlay()
