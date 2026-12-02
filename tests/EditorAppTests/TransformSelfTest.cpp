@@ -21,6 +21,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -250,6 +252,55 @@ int runTransformTest(const QStringList&, qsizetype)
                     colorReset2->click();
                     check(!applied.hasColorCorrection() && applied.gain.neutral() && applied.shadows == 0.0, "il ripristino del colore azzera anche ruote e ombre");
                 }
+            }
+        }
+        // LUT .cube: il pulsante sceglie il file (qui con la scelta finta), l'intensità è una %, la X la toglie, il ripristino la azzera.
+        {
+            const std::filesystem::path dir = std::filesystem::temp_directory_path() / "editorvideo-lut-panel-test";
+            std::filesystem::create_directories(dir);
+            const std::string good = (dir / "prova.cube").string();
+            {
+                std::ofstream out(good, std::ios::binary);
+                out << "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+            }
+            auto* lutButton = panel.findChild<QPushButton*>(QStringLiteral("lutScegli"));
+            auto* lutRemove = panel.findChild<QToolButton*>(QStringLiteral("lutTogli"));
+            auto* lutIntensity = child<QDoubleSpinBox>(panel, "lutIntensita");
+            check(lutButton && lutRemove && lutIntensity, "ci sono i comandi della LUT");
+            if (lutButton && lutRemove && lutIntensity) {
+                core::Transform start;
+                panel.showTransform(start, 1);
+                check(lutButton->text() == QStringLiteral("Scegli…") && !lutRemove->isEnabled() && std::abs(lutIntensity->value() - 100.0) < 1e-9,
+                      "senza LUT il pulsante invita a sceglierla e l'intensità è 100%");
+                panel.pickLutFile = [&] { return good; };
+                lutButton->click();
+                check(lastField == "lut" && applied.lutFile == good && std::abs(applied.lutIntensity - 1.0) < 1e-9, "scegliere un file mette la LUT");
+                check(applied.hasColorCorrection(), "la LUT conta come correzione colore");
+                lutIntensity->setValue(40.0);
+                check(lastField == "lutIntensita" && std::abs(applied.lutIntensity - 0.4) < 1e-9, "l'intensità della LUT è una frazione (40% = 0,4)");
+                // Mostrando il pezzo con la LUT: il pulsante porta il nome del file e la X si accende.
+                core::Transform withLut;
+                withLut.lutFile = good;
+                withLut.lutIntensity = 0.25;
+                panel.showTransform(withLut, 1);
+                check(lutButton->text() == QStringLiteral("prova.cube") && lutRemove->isEnabled() && std::abs(lutIntensity->value() - 25.0) < 1e-9,
+                      "col pezzo con la LUT il pulsante mostra il nome del file");
+                const int editsBefore = edits;
+                lutRemove->click();
+                check(lastField == "lut" && applied.lutFile.empty() && edits == editsBefore + 1, "la X toglie la LUT");
+                // File che manca: il pulsante lo segnala.
+                core::Transform missing;
+                missing.lutFile = (dir / "manca.cube").string();
+                panel.showTransform(missing, 1);
+                check(lutButton->text().contains(QStringLiteral("⚠")), "una LUT che non si legge è segnalata sul pulsante");
+                // Il ripristino del colore toglie anche la LUT.
+                applied.lutFile = good;
+                applied.lutIntensity = 0.3;
+                panel.showTransform(applied, 1);
+                if (auto* reset = panel.findChild<QToolButton*>(QStringLiteral("coloreRipristina")))
+                    reset->click();
+                check(applied.lutFile.empty() && std::abs(applied.lutIntensity - 1.0) < 1e-9, "il ripristino del colore toglie anche la LUT");
+                std::filesystem::remove_all(dir);
             }
         }
         QToolButton* flip = nullptr;

@@ -100,6 +100,9 @@ public:
     std::function<void(core::AnimGroup group, AnimAction action)> onAnimationAction;
     // Un preset di animazione scelto dal menu "Animazione" (si applica a tutto il pezzo scelto).
     std::function<void(core::AnimPreset preset)> onAnimationPreset;
+    // Chi sceglie il file della LUT .cube (percorso in UTF-8, vuoto = annullato); senza, si apre la finestra di scelta file.
+    // Serve alle prove, che non possono aprire finestre.
+    std::function<std::string()> pickLutFile;
     // "Adatta" (false) o "Riempi" (true): scala 100% / scala che riempie il fotogramma, con posizione e ritaglio a zero.
     std::function<void(bool fill)> onFit;
     // Un controllo della transizione è cambiato: i valori che ora hanno i controlli (tutti) e il nome del campo cambiato.
@@ -179,6 +182,11 @@ private:
     Wheel lift_;
     Wheel gamma_;
     Wheel gain_;
+    // La LUT .cube: il pulsante col nome del file (apre la scelta), quello per toglierla e l'intensità.
+    QPushButton* lutButton_ = nullptr;
+    QToolButton* lutRemove_ = nullptr;
+    Row lutIntensity_;
+    void chooseLut();
     QWidget* colorSeparator_ = nullptr;
     QWidget* colorSection_ = nullptr;
     QToolButton* flipH_ = nullptr;

@@ -49,6 +49,7 @@ enum class AnimParam : int
     GainX,
     GainY,
     GainLevel,
+    LutIntensity,  // quanto vale la LUT .cube (0..1)
     Count
 };
 inline constexpr std::size_t kAnimParamCount = static_cast<std::size_t>(AnimParam::Count);

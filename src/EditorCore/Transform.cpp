@@ -56,13 +56,16 @@ bool Transform::movesPicture() const
     base.lift = lift;
     base.gamma = gamma;
     base.gain = gain;
+    base.lutFile = lutFile;
+    base.lutIntensity = lutIntensity;
     return !(*this == base);
 }
 
 bool Transform::hasColorCorrection() const
 {
     return exposure != 0.0 || contrast != 0.0 || saturation != 0.0 || temperature != 0.0 || tint != 0.0 || shadows != 0.0
-           || highlights != 0.0 || !lift.neutral() || !gamma.neutral() || !gain.neutral();
+           || highlights != 0.0 || !lift.neutral() || !gamma.neutral() || !gain.neutral()
+           || !lutFile.empty();
 }
 
 Transform normalized(Transform t)
@@ -85,6 +88,7 @@ Transform normalized(Transform t)
     t.lift = limitWheel(t.lift);
     t.gamma = limitWheel(t.gamma);
     t.gain = limitWheel(t.gain);
+    t.lutIntensity = std::clamp(finiteOr(t.lutIntensity, 1.0), 0.0, 1.0);
     return t;
 }
 
@@ -248,6 +252,13 @@ std::vector<std::string> describeTransform(const Transform& input)
     wheelLine("Lift", t.lift);
     wheelLine("Gamma", t.gamma);
     wheelLine("Gain", t.gain);
+    if (!t.lutFile.empty()) {
+        std::string name = t.lutFile;
+        const std::size_t slash = name.find_last_of("/\\");
+        if (slash != std::string::npos)
+            name = name.substr(slash + 1);
+        lines.push_back("LUT " + name + " " + number(t.lutIntensity * 100.0, 0) + "%");
+    }
     return lines;
 }
 

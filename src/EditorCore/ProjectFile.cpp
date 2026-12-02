@@ -210,6 +210,11 @@ JsonValue transformToJson(const Transform& t)
     wheel("lift", t.lift);
     wheel("gamma", t.gamma);
     wheel("gain", t.gain);
+    if (!t.lutFile.empty()) {
+        o["lut"] = t.lutFile;
+        if (t.lutIntensity != base.lutIntensity)
+            o["intensitaLut"] = t.lutIntensity;
+    }
     return o;
 }
 
@@ -242,6 +247,7 @@ const char* animKey(AnimParam p)
         case AnimParam::GainX: return "gainX";
         case AnimParam::GainY: return "gainY";
         case AnimParam::GainLevel: return "gainLivello";
+        case AnimParam::LutIntensity: return "intensitaLut";
         case AnimParam::Count: break;
     }
     return "";
@@ -365,6 +371,8 @@ Transform transformFromJson(const JsonValue& v)
     wheel("lift", t.lift);
     wheel("gamma", t.gamma);
     wheel("gain", t.gain);
+    t.lutFile = text(v["lut"]);
+    number("intensitaLut", t.lutIntensity);
     return normalized(t);
 }
 

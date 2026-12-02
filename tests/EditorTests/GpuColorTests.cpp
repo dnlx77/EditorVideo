@@ -28,6 +28,8 @@ extern "C" {
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -301,6 +303,29 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
         cases.push_back({"lift gamma e gain", t, 160, 90, 2.0});
     }
     {
+        // Una LUT .cube di 17 lati scritta qui (colori caldi nelle luci, freddi nelle ombre) all'80%.
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "editorvideo-gpu-lut-test";
+        std::filesystem::create_directories(dir);
+        const std::string path = (dir / "caldo-freddo.cube").string();
+        {
+            std::ofstream out(path, std::ios::binary);
+            const int n = 17;
+            out << "LUT_3D_SIZE " << n << "\n";
+            for (int b = 0; b < n; ++b)
+                for (int g = 0; g < n; ++g)
+                    for (int r = 0; r < n; ++r) {
+                        const double rf = r / double(n - 1), gf = g / double(n - 1), bf = b / double(n - 1);
+                        const double luma = 0.2126 * rf + 0.7152 * gf + 0.0722 * bf;
+                        out << std::min(1.0, rf * (0.8 + 0.3 * luma)) << ' ' << gf * 0.95 << ' ' << std::min(1.0, bf * (1.2 - 0.4 * luma)) << '\n';
+                    }
+        }
+        Transform t;
+        t.lutFile = path;
+        t.lutIntensity = 0.8;
+        t.contrast = 0.15;
+        cases.push_back({"LUT .cube all'80%", t, 160, 90, 2.0});
+    }
+    {
         Transform t;
         t.exposure = -0.8;
         t.saturation = 0.8;
@@ -340,7 +365,7 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
     EXPECT_LT(mean, c.maxMean) << c.name;
 }
 
-INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 11));
+INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 12));
 
 // --- Scritte: stesso risultato di transformTextImage + blendTextOver (CPU) ---
 

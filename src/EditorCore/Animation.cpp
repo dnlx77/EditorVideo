@@ -77,6 +77,7 @@ double paramValue(const Transform& t, AnimParam p)
         case AnimParam::GainX: return t.gain.x;
         case AnimParam::GainY: return t.gain.y;
         case AnimParam::GainLevel: return t.gain.level;
+        case AnimParam::LutIntensity: return t.lutIntensity;
         case AnimParam::Count: break;
     }
     return 0.0;
@@ -111,6 +112,7 @@ void setParamValue(Transform& t, AnimParam p, double value)
         case AnimParam::GainX: t.gain.x = value; break;
         case AnimParam::GainY: t.gain.y = value; break;
         case AnimParam::GainLevel: t.gain.level = value; break;
+        case AnimParam::LutIntensity: t.lutIntensity = value; break;
         case AnimParam::Count: break;
     }
 }
@@ -627,7 +629,7 @@ std::vector<AnimParam> groupParams(AnimGroup group)
             return {AnimParam::Exposure, AnimParam::Contrast,  AnimParam::Saturation, AnimParam::Temperature, AnimParam::Tint,
                     AnimParam::Highlights, AnimParam::Shadows, AnimParam::LiftX,      AnimParam::LiftY,       AnimParam::LiftLevel,
                     AnimParam::GammaX,     AnimParam::GammaY,  AnimParam::GammaLevel, AnimParam::GainX,       AnimParam::GainY,
-                    AnimParam::GainLevel};
+                    AnimParam::GainLevel,  AnimParam::LutIntensity};
     }
     return {};
 }

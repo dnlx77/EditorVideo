@@ -4,6 +4,7 @@
 #ifdef _WIN32
 
 #include "EditorCore/Compositor.h"
+#include "EditorCore/CubeLut.h"
 #include "EditorCore/GpuColor.h"
 #include "EditorCore/GpuDevice.h"
 
@@ -12,7 +13,9 @@
 #include <wrl/client.h>
 
 #include <map>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace editor::core {
 
@@ -84,6 +87,10 @@ struct GpuFrameConverter::Impl
     Microsoft::WRL::ComPtr<ID3D11Buffer> colorParams;  // la correzione colore del livello (b2)
     Microsoft::WRL::ComPtr<ID3D11BlendState> layerBlend;
     std::map<std::pair<int, int>, SourceTexture> sources;  // per misura, riusate fra un livello e l'altro
+    // Il cubo della LUT .cube caricata sulla GPU (una sola alla volta: serve a un livello per volta).
+    std::shared_ptr<const CubeLut> lutSource;
+    Microsoft::WRL::ComPtr<ID3D11Texture3D> lutTexture;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> lutView;
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> makeTexture(int w, int h, DXGI_FORMAT format, UINT bind, D3D11_USAGE usage = D3D11_USAGE_DEFAULT,
                                                         UINT cpu = 0, UINT mips = 1, UINT misc = 0);
@@ -94,6 +101,8 @@ struct GpuFrameConverter::Impl
               ID3D11ShaderResourceView* const* views, UINT viewCount, ID3D11BlendState* blend = nullptr);
     bool readStage(ID3D11Texture2D* stage, std::uint8_t* dst, int dstStride, int rows, int bytesPerRow);
     bool ensureLayerResources();
+    // La vista del cubo di `cube` (caricato sulla GPU se non c'è già); nullptr se non si riesce.
+    ID3D11ShaderResourceView* ensureLutTexture(const std::shared_ptr<const CubeLut>& cube);
     // Le texture di un fotogramma NV12 di quella misura e la sua versione RGBA16F (create al primo uso); nullptr se non si riesce.
     Nv12Source* nv12Source(int w, int h);
     // Una texture BGRA 8 bit di quella misura (con tutti i livelli di mip) con `source` caricato dentro.
