@@ -148,6 +148,28 @@ FittedSize fitInto(const AVFrame* source, int boxWidth, int boxHeight);
 // porta al formato normale e mette `fullRange`, così la conversione dei colori è giusta.
 void normalizeJpegRange(AVPixelFormat& format, bool& fullRange);
 
+// --- Matrice dei colori (BT.601 o BT.709) di YUV <-> RGB
+
+// Stessa regola dell'anteprima: BT.709 se il fotogramma lo dichiara o, senza dichiarazione, se è alto almeno 720 righe;
+// altrimenti BT.601.
+inline bool usesBt709(AVColorSpace declared, int height)
+{
+    return declared == AVCOL_SPC_BT709 || (declared == AVCOL_SPC_UNSPECIFIED && height >= 720);
+}
+inline bool usesBt709(const AVFrame* frame) { return usesBt709(frame->colorspace, frame->height); }
+// I coefficienti per sws_setColorspaceDetails.
+inline const int* swsCoefficients(bool bt709) { return sws_getCoefficients(bt709 ? SWS_CS_ITU709 : SWS_CS_DEFAULT); }
+// Il file esportato dichiara la sua matrice (e primarie e trasferimento), così i player lo leggono come è stato scritto:
+// BT.709 dall'HD in su, BT.601 (SMPTE 170M) sotto.
+inline bool outputUsesBt709(int height) { return usesBt709(AVCOL_SPC_UNSPECIFIED, height); }
+inline void tagOutputColors(AVCodecContext* ctx, int height)
+{
+    const bool bt709 = outputUsesBt709(height);
+    ctx->colorspace = bt709 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+    ctx->color_primaries = bt709 ? AVCOL_PRI_BT709 : AVCOL_PRI_SMPTE170M;
+    ctx->color_trc = bt709 ? AVCOL_TRC_BT709 : AVCOL_TRC_SMPTE170M;
+}
+
 // --- Decodifica con la scheda video (D3D11VA)
 
 // Formato dei fotogrammi con cui il codec decodifica su D3D11 (AV_PIX_FMT_NONE: il codec non lo sa fare).

@@ -111,3 +111,35 @@ TEST(FfmpegUtil, ChooseDecoderFormatPrefersHardwareThenFirstSoftware)
     const AVPixelFormat onlyHardware[] = {AV_PIX_FMT_D3D11, AV_PIX_FMT_NONE};
     EXPECT_EQ(chooseDecoderFormat(onlyHardware, AV_PIX_FMT_NONE), AV_PIX_FMT_NONE);
 }
+
+// --- Matrice dei colori (C1)
+
+TEST(FfmpegUtil, ColorMatrixFollowsDeclarationThenHeight)
+{
+    EXPECT_TRUE(usesBt709(AVCOL_SPC_BT709, 360));          // dichiarata 709 anche se bassa
+    EXPECT_FALSE(usesBt709(AVCOL_SPC_SMPTE170M, 1080));    // dichiarata 601 anche se alta
+    EXPECT_FALSE(usesBt709(AVCOL_SPC_BT470BG, 1080));
+    EXPECT_TRUE(usesBt709(AVCOL_SPC_UNSPECIFIED, 720));    // non dichiarata: HD = 709
+    EXPECT_FALSE(usesBt709(AVCOL_SPC_UNSPECIFIED, 576));
+    AVFrame frame = frameOf(1920, 1080);
+    frame.colorspace = AVCOL_SPC_UNSPECIFIED;
+    EXPECT_TRUE(usesBt709(&frame));
+}
+
+TEST(FfmpegUtil, OutputColorsAreTaggedByHeight)
+{
+    AVCodecContext* hd = avcodec_alloc_context3(nullptr);
+    AVCodecContext* sd = avcodec_alloc_context3(nullptr);
+    ASSERT_TRUE(hd != nullptr && sd != nullptr);
+    tagOutputColors(hd, 1080);
+    tagOutputColors(sd, 480);
+    EXPECT_EQ(hd->colorspace, AVCOL_SPC_BT709);
+    EXPECT_EQ(hd->color_primaries, AVCOL_PRI_BT709);
+    EXPECT_EQ(hd->color_trc, AVCOL_TRC_BT709);
+    EXPECT_EQ(sd->colorspace, AVCOL_SPC_SMPTE170M);
+    EXPECT_EQ(sd->color_primaries, AVCOL_PRI_SMPTE170M);
+    EXPECT_TRUE(outputUsesBt709(720));
+    EXPECT_FALSE(outputUsesBt709(576));
+    avcodec_free_context(&hd);
+    avcodec_free_context(&sd);
+}

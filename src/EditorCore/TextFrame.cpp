@@ -85,8 +85,8 @@ const AVFrame* TextFrameBlender::blend(const AVFrame* frame, const std::vector<B
                                        AV_PIX_FMT_RGBA, SWS_BICUBIC, nullptr, nullptr, nullptr));
     if (!toRgba_)
         throw MediaError("Conversione del fotogramma da codificare non possibile.");
-    const int* coefficients = sws_getCoefficients(SWS_CS_DEFAULT);
-    sws_setColorspaceDetails(toRgba_.get(), coefficients, fullRange ? 1 : 0, coefficients, 1, 0, 1 << 16, 1 << 16);
+    sws_setColorspaceDetails(toRgba_.get(), detail::swsCoefficients(detail::usesBt709(source)), fullRange ? 1 : 0,
+                             detail::swsCoefficients(false), 1, 0, 1 << 16, 1 << 16);
 
     // Nero opaco dappertutto, poi l'immagine al suo posto.
     fillOpaqueBlack(rgba_, width_, height_);
@@ -109,7 +109,8 @@ const AVFrame* TextFrameBlender::blendTransformed(const AVFrame* frame, const Tr
     const AVPixelFormat sourceFormat = normalizedFormat(source, fullRange);
     timing_.sourceFormat = sourceFormat;
     // Il fotogramma originale in RGBA alla sua misura (la qualità piena, non quella adattata al progetto).
-    if (!bandedToRgba_.prepare(sourceWidth, sourceHeight, sourceFormat, AV_PIX_FMT_RGBA, fullRange, true))
+    if (!bandedToRgba_.prepare(sourceWidth, sourceHeight, sourceFormat, AV_PIX_FMT_RGBA, fullRange, true,
+                                detail::usesBt709(source), false))
         throw MediaError("Conversione del fotogramma da codificare non possibile.");
 
     auto mark = Clock::now();
@@ -206,7 +207,7 @@ const AVFrame* TextFrameBlender::toYuv(const std::vector<BlendedText>& texts, co
         throw MediaError("Memoria insufficiente per il fotogramma da codificare.");
     const std::uint8_t* rgbaPlanes[4] = {rgba_.data(), nullptr, nullptr, nullptr};
     const int rgbaStride[4] = {width_ * 4, 0, 0, 0};
-    if (!bandedToYuv_.prepare(width_, height_, AV_PIX_FMT_RGBA, pixelFormat_, true, false))
+    if (!bandedToYuv_.prepare(width_, height_, AV_PIX_FMT_RGBA, pixelFormat_, true, false, false, detail::outputUsesBt709(height_)))
         throw MediaError("Conversione del fotogramma da codificare non possibile.");
     bandedToYuv_.convert(rgbaPlanes, rgbaStride, output_->data, output_->linesize);
     av_frame_copy_props(output_.get(), props);

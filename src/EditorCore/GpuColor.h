@@ -27,6 +27,7 @@ struct GpuColorSpace
 
     static GpuColorSpace bt601(bool full = false) { return {0.299, 0.114, full}; }
     static GpuColorSpace bt709(bool full = false) { return {0.2126, 0.0722, full}; }
+    static GpuColorSpace of(bool bt709, bool full) { return bt709 ? GpuColorSpace::bt709(full) : GpuColorSpace::bt601(full); }
 };
 
 // Il blocco base del compositore GPU: un fotogramma NV12 in memoria diventa una texture RGBA a 16 bit float (RGBA16F,

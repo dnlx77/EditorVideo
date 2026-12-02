@@ -141,3 +141,38 @@ TEST(ParallelFor, RunsEveryTaskOnceAlsoFromTwoThreadsAtTheSameTime)
     EXPECT_EQ(sum.load(), 500L * (37 * 38 / 2) + 500L * (13 * 14 / 2));
     parallelFor(0, [&](int) { FAIL(); });
 }
+
+// Colori noti: RGBA -> YUV con la matrice 709 -> RGBA con la 709 ridà gli stessi colori; letto con la 601 no (C1).
+TEST(BandedSws, Bt709RoundTripKeepsColorsAndMismatchedMatrixDoesNot)
+{
+    constexpr int w = 128, h = 128;
+    const std::uint8_t colors[3][4] = {{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}};
+    std::vector<std::uint8_t> rgba(w * h * 4);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            std::copy(colors[(x / 43) % 3], colors[(x / 43) % 3] + 4, rgba.data() + (y * w + x) * 4);
+    const std::uint8_t* src[4] = {rgba.data(), nullptr, nullptr, nullptr};
+    const int srcStride[4] = {w * 4, 0, 0, 0};
+    std::vector<std::uint8_t> yuv(w * h * 3 / 2);
+    std::uint8_t* yuvPlanes[4] = {yuv.data(), yuv.data() + w * h, yuv.data() + w * h * 5 / 4, nullptr};
+    const int yuvStride[4] = {w, w / 2, w / 2, 0};
+
+    BandedSws toYuv;
+    ASSERT_TRUE(toYuv.prepare(w, h, AV_PIX_FMT_RGBA, AV_PIX_FMT_YUV420P, true, false, false, true));
+    toYuv.convert(src, srcStride, yuvPlanes, yuvStride);
+
+    const std::uint8_t* yuvSrc[4] = {yuv.data(), yuv.data() + w * h, yuv.data() + w * h * 5 / 4, nullptr};
+    const auto back = [&](bool bt709) {
+        std::vector<std::uint8_t> out(w * h * 4);
+        std::uint8_t* planes[4] = {out.data(), nullptr, nullptr, nullptr};
+        const int stride[4] = {w * 4, 0, 0, 0};
+        BandedSws fromYuv;
+        EXPECT_TRUE(fromYuv.prepare(w, h, AV_PIX_FMT_YUV420P, AV_PIX_FMT_RGBA, false, true, bt709, false));
+        fromYuv.convert(yuvSrc, yuvStride, planes, stride);
+        return out;
+    };
+    // Colonna 64: verde puro. Con la matrice giusta il rosso resta 0; con quella sbagliata sale a ~20.
+    const auto redInGreen = [&](const std::vector<std::uint8_t>& v) { return static_cast<int>(v[(64 * w + 64) * 4]); };
+    EXPECT_LE(redInGreen(back(true)), 6);
+    EXPECT_GE(redInGreen(back(false)), 12);
+}
