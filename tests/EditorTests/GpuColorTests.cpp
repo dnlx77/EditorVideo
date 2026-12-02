@@ -327,6 +327,14 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
     }
     {
         Transform t;
+        t.curves.of(CurveChannel::Master) = {{0.0, 0.08}, {0.35, 0.3}, {0.75, 0.85}, {1.0, 0.95}};
+        t.curves.of(CurveChannel::Red) = {{0.0, 0.0}, {0.5, 0.58}, {1.0, 1.0}};
+        t.curves.of(CurveChannel::Blue) = {{0.0, 0.05}, {1.0, 0.9}};
+        t.saturation = 0.2;
+        cases.push_back({"curve RGB", t, 160, 90, 2.0});
+    }
+    {
+        Transform t;
         t.exposure = -0.8;
         t.saturation = 0.8;
         t.rotation = 20;
@@ -365,7 +373,7 @@ TEST_P(GpuLayerCompare, MatchesCompositeLayer)
     EXPECT_LT(mean, c.maxMean) << c.name;
 }
 
-INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 12));
+INSTANTIATE_TEST_SUITE_P(Cases, GpuLayerCompare, ::testing::Range(0, 13));
 
 // --- Scritte: stesso risultato di transformTextImage + blendTextOver (CPU) ---
 

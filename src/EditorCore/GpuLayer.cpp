@@ -44,11 +44,12 @@ cbuffer Color : register(b2)
     float4 lift;
     float4 gainV;
     float4 gammaE;
-    float4 lutA;    // x = intensità della LUT .cube (0 = niente), y = lati del cubo
+    float4 lutA;    // x = intensità della LUT .cube (0 = niente), y = lati del cubo, z = 1 se ci sono le curve RGB
     float4 lutMin;  // rgb = DOMAIN_MIN
     float4 lutInv;  // rgb = 1 / (DOMAIN_MAX - DOMAIN_MIN)
 };
 Texture3D<float4> lutTex : register(t4);  // il cubo della LUT: x = rosso, y = verde, z = blu
+Texture2D<float4> curveTex : register(t5);  // le curve RGB: 256 punti, rgb = la correzione di rosso, verde e blu (master compresa)
 Texture2D<float4> layerTex : register(t3);
 Texture2D<float4> fromTex : register(t2);  // transizioni: il fotogramma che finisce (layerTex è quello che inizia)
 SamplerState linearSampler : register(s0);
@@ -60,7 +61,7 @@ float3 srgbToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055
 float3 linearToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
 
 // Come ColorLut sulla CPU: esposizione e bilanciamento del bianco sulla luce lineare, contrasto attorno al grigio medio,
-// luci e ombre, lift, gain e gamma, saturazione sulla luminanza BT.709, infine la LUT .cube.
+// luci e ombre, lift, gain e gamma, saturazione sulla luminanza BT.709, poi la LUT .cube e le curve RGB.
 // La LUT .cube (trilineare, come CubeLut::sample sulla CPU), mescolata con l'originale per l'intensità.
 float3 applyLut(float3 c)
 {
@@ -68,6 +69,15 @@ float3 applyLut(float3 c)
     float3 u = saturate((c - lutMin.rgb) * lutInv.rgb);
     float3 mapped = lutTex.SampleLevel(linearSampler, (u * (n - 1.0) + 0.5) / n, 0).rgb;
     return saturate(lerp(c, saturate(mapped), lutA.x));
+}
+
+// Le curve RGB: la tabella da 256 valori (stessi numeri di curveTables() sulla CPU), interpolata fra un punto e l'altro.
+float3 applyCurves(float3 c)
+{
+    float3 u = (saturate(c) * 255.0 + 0.5) / 256.0;
+    return saturate(float3(curveTex.SampleLevel(linearSampler, float2(u.r, 0.5), 0).r,
+                           curveTex.SampleLevel(linearSampler, float2(u.g, 0.5), 0).g,
+                           curveTex.SampleLevel(linearSampler, float2(u.b, 0.5), 0).b));
 }
 
 float3 correctColor(float3 c)
@@ -83,6 +93,8 @@ float3 correctColor(float3 c)
     c = saturate(luma + (c - luma) * grade.x);
     if (lutA.x > 0.0)
         c = applyLut(c);
+    if (lutA.z > 0.5)
+        c = applyCurves(c);
     return c;
 }
 
@@ -280,6 +292,12 @@ bool GpuFrameConverter::Impl::ensureLayerResources()
     bufferDesc.ByteWidth = 8 * 16;  // la correzione colore (b2)
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &colorParams)))
         return false;
+    // La tabella delle curve RGB (256 x 1): senza, le curve non si applicano ma il resto funziona.
+    curveTexture = makeTexture(256, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE);
+    if (!curveTexture || FAILED(device->CreateShaderResourceView(curveTexture.Get(), nullptr, &curveView))) {
+        curveTexture.Reset();
+        curveView.Reset();
+    }
     // Colore del livello sopra quello che c'è, con la copertura come alfa; l'alfa del fotogramma non cambia.
     D3D11_BLEND_DESC blendDesc{};
     blendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -535,6 +553,20 @@ bool GpuFrameConverter::Impl::drawLayerView(ID3D11ShaderResourceView* view, int 
         cube = cachedCubeLut(t.lutFile);
     ID3D11ShaderResourceView* lutSrv = cube ? ensureLutTexture(cube) : nullptr;
     const float lutIntensity = lutSrv != nullptr ? static_cast<float>(t.lutIntensity) : 0.0f;
+    // Le curve RGB: la tabella (256 x 1, mezza precisione) riscritta per questo livello, solo se ce ne sono.
+    ID3D11ShaderResourceView* curvesView = nullptr;
+    if (!t.curves.neutral() && curveTexture) {
+        const CurveTables tables = curveTables(t.curves);
+        std::vector<std::uint16_t> texels(256 * 4);
+        for (std::size_t i = 0; i < 256; ++i) {
+            texels[i * 4 + 0] = floatToHalfBits(tables[0][i]);
+            texels[i * 4 + 1] = floatToHalfBits(tables[1][i]);
+            texels[i * 4 + 2] = floatToHalfBits(tables[2][i]);
+            texels[i * 4 + 3] = floatToHalfBits(1.0f);
+        }
+        context->UpdateSubresource(curveTexture.Get(), 0, nullptr, texels.data(), 256 * 8, 0);
+        curvesView = curveView.Get();
+    }
     const CubeLut empty{};
     const CubeLut& lut = cube ? *cube : empty;
     const auto domainInverse = [&](std::size_t c) { return lutSrv != nullptr ? 1.0f / (lut.domainMax[c] - lut.domainMin[c]) : 1.0f; };
@@ -544,12 +576,12 @@ bool GpuFrameConverter::Impl::drawLayerView(ID3D11ShaderResourceView* view, int 
                              static_cast<float>(cg.lift[0]), static_cast<float>(cg.lift[1]), static_cast<float>(cg.lift[2]), 0.0f,
                              static_cast<float>(cg.gain[0]), static_cast<float>(cg.gain[1]), static_cast<float>(cg.gain[2]), 0.0f,
                              static_cast<float>(cg.gammaExp[0]), static_cast<float>(cg.gammaExp[1]), static_cast<float>(cg.gammaExp[2]), 0.0f,
-                             lutIntensity, static_cast<float>(lut.size), 0.0f, 0.0f,
+                             lutIntensity, static_cast<float>(lut.size), curvesView != nullptr ? 1.0f : 0.0f, 0.0f,
                              lut.domainMin[0], lut.domainMin[1], lut.domainMin[2], 0.0f,
                              domainInverse(0), domainInverse(1), domainInverse(2), 0.0f};
     context->UpdateSubresource(colorParams.Get(), 0, nullptr, color, 0, 0);
-    ID3D11ShaderResourceView* views[5] = {nullptr, nullptr, nullptr, view, lutSrv};
-    pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 5, layerBlend.Get());
+    ID3D11ShaderResourceView* views[6] = {nullptr, nullptr, nullptr, view, lutSrv, curvesView};
+    pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 6, layerBlend.Get());
     return true;
 }
 

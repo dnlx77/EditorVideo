@@ -55,6 +55,9 @@ struct ColorLut
     // La LUT .cube (dopo saturazione e il resto), se la trasformazione ne ha una che si legge, e quanto vale (0..256).
     std::shared_ptr<const CubeLut> cube;
     int cubeIntensity = 256;
+    // Le curve RGB (alla fine, dopo la LUT): una tabella per posizione del byte.
+    bool hasCurves = false;
+    std::array<std::array<std::uint8_t, 256>, 3> curves{};
 
     ColorLut() = default;
     ColorLut(const Transform& t, PixelOrder order);
@@ -74,6 +77,11 @@ struct ColorLut
         }
         if (cube != nullptr)
             applyCube(a, b, c);
+        if (hasCurves) {
+            a = curves[0][static_cast<std::size_t>(a)];
+            b = curves[1][static_cast<std::size_t>(b)];
+            c = curves[2][static_cast<std::size_t>(c)];
+        }
         px[0] = static_cast<std::uint8_t>(a);
         px[1] = static_cast<std::uint8_t>(b);
         px[2] = static_cast<std::uint8_t>(c);

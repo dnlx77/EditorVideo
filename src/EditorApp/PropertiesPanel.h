@@ -30,6 +30,7 @@ class QVBoxLayout;
 namespace editor::app {
 
 class ColorWheelWidget;
+class CurveEditorWidget;
 
 // Il pannello "Proprietà", agganciato a destra: il contenuto dipende dall'oggetto scelto sulla linea del tempo. Per ora ha
 // tre pagine: nessun oggetto (un messaggio), un pezzo video (le sue trasformazioni: scala, posizione, rotazione, ritaglio,
@@ -187,6 +188,11 @@ private:
     QToolButton* lutRemove_ = nullptr;
     Row lutIntensity_;
     void chooseLut();
+    // Le curve RGB: il pulsante che apre l'editor, i quattro canali (master, R, G, B) e l'editor stesso.
+    QToolButton* curvesToggle_ = nullptr;
+    QWidget* curvesBox_ = nullptr;
+    std::array<QToolButton*, core::kCurveCount> curveChannels_{};
+    CurveEditorWidget* curveEditor_ = nullptr;
     QWidget* colorSeparator_ = nullptr;
     QWidget* colorSection_ = nullptr;
     QToolButton* flipH_ = nullptr;

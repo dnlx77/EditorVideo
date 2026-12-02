@@ -242,6 +242,8 @@ TEST(TransformFile, SavesAndReloadsAndOldFilesStayOldVersion)
     t.gain = {-0.5, 0.4, 0.75};
     t.lutFile = "C:/lut/Caldo \xC3\xA8 bello.cube";  // con spazi e lettere accentate (UTF-8)
     t.lutIntensity = 0.6;
+    t.curves.of(CurveChannel::Master) = {{0.0, 0.1}, {0.3, 0.2}, {0.8, 0.9}, {1.0, 1.0}};
+    t.curves.of(CurveChannel::Blue) = {{0.0, 0.0}, {0.5, 0.65}, {1.0, 1.0}};
     project.setTransform({id}, t);
     const std::string json = projectToJson("C:/prova/montaggio.evproj", project, view);
     EXPECT_EQ(parseJson(json)["versione"].asInteger(), kProjectFormatVersion);
@@ -377,6 +379,23 @@ TEST(Transform, LutIntensityIsLimitedAndDescribed)
     Transform other = t;
     other.lutFile = "/home/look/Film.cube";
     EXPECT_EQ(describeTransform(other), expected);
+}
+
+TEST(Transform, CurvesCountAsColorAndAreDescribed)
+{
+    Transform t;
+    EXPECT_FALSE(t.hasColorCorrection());
+    t.curves.of(CurveChannel::Red) = {{0.0, 0.0}, {0.5, 0.6}, {1.0, 1.0}};
+    t.curves.of(CurveChannel::Master) = {{0.0, 0.05}, {1.0, 1.0}};
+    EXPECT_TRUE(t.hasColorCorrection());
+    EXPECT_FALSE(t.movesPicture());
+    const std::vector<std::string> expected = {"Curve Master, Rosso"};
+    EXPECT_EQ(describeTransform(t), expected);
+    // Normalizzare mette a posto i punti (ordine, limiti) e toglie la diagonale.
+    t.curves.of(CurveChannel::Red) = {{1.0, 1.0}, {0.0, 0.0}};
+    const Transform n = normalized(t);
+    EXPECT_TRUE(n.curves.of(CurveChannel::Red).empty());
+    EXPECT_FALSE(n.curves.of(CurveChannel::Master).empty());
 }
 
 TEST(Transform, DescribeListsTonesAndWheels)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EditorCore/ColorCurves.h"
+
 #include <array>
 #include <string>
 #include <vector>
@@ -60,6 +62,8 @@ struct Transform
     // Una LUT .cube (percorso in UTF-8; vuoto = nessuna) e quanto vale (0 = niente, 1 = tutta): si applica dopo le altre correzioni.
     std::string lutFile;
     double lutIntensity = 1.0;  // 0..1
+    // Le curve RGB (master, rosso, verde, blu): dopo la LUT; vuote = nessuna correzione. Non si animano.
+    ColorCurves curves;
 
     bool operator==(const Transform&) const = default;
 

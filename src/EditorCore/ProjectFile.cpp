@@ -215,6 +215,20 @@ JsonValue transformToJson(const Transform& t)
         if (t.lutIntensity != base.lutIntensity)
             o["intensitaLut"] = t.lutIntensity;
     }
+    if (!t.curves.neutral()) {
+        JsonValue::Object curves;
+        static const char* const names[kCurveCount] = {"master", "rosso", "verde", "blu"};
+        for (int i = 0; i < kCurveCount; ++i) {
+            const Curve& curve = t.curves.curve[static_cast<std::size_t>(i)];
+            if (curve.empty())
+                continue;
+            JsonValue::Array points;
+            for (const CurvePoint& p : curve)
+                points.emplace_back(JsonValue::Array{p.x, p.y});
+            curves[names[i]] = std::move(points);
+        }
+        o["curve"] = std::move(curves);
+    }
     return o;
 }
 
@@ -373,6 +387,20 @@ Transform transformFromJson(const JsonValue& v)
     wheel("gain", t.gain);
     t.lutFile = text(v["lut"]);
     number("intensitaLut", t.lutIntensity);
+    if (v["curve"].isObject()) {
+        static const char* const names[kCurveCount] = {"master", "rosso", "verde", "blu"};
+        for (int i = 0; i < kCurveCount; ++i) {
+            const JsonValue& list = v["curve"][names[i]];
+            if (!list.isArray())
+                continue;
+            Curve curve;
+            for (const JsonValue& point : list.asArray()) {
+                if (point.isArray() && point.asArray().size() == 2 && point.asArray()[0].isNumber() && point.asArray()[1].isNumber())
+                    curve.push_back({point.asArray()[0].asNumber(), point.asArray()[1].asNumber()});
+            }
+            t.curves.curve[static_cast<std::size_t>(i)] = std::move(curve);
+        }
+    }
     return normalized(t);
 }
 

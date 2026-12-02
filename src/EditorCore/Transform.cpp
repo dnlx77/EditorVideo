@@ -58,6 +58,7 @@ bool Transform::movesPicture() const
     base.gain = gain;
     base.lutFile = lutFile;
     base.lutIntensity = lutIntensity;
+    base.curves = curves;
     return !(*this == base);
 }
 
@@ -65,7 +66,7 @@ bool Transform::hasColorCorrection() const
 {
     return exposure != 0.0 || contrast != 0.0 || saturation != 0.0 || temperature != 0.0 || tint != 0.0 || shadows != 0.0
            || highlights != 0.0 || !lift.neutral() || !gamma.neutral() || !gain.neutral()
-           || !lutFile.empty();
+           || !lutFile.empty() || !curves.neutral();
 }
 
 Transform normalized(Transform t)
@@ -89,6 +90,7 @@ Transform normalized(Transform t)
     t.gamma = limitWheel(t.gamma);
     t.gain = limitWheel(t.gain);
     t.lutIntensity = std::clamp(finiteOr(t.lutIntensity, 1.0), 0.0, 1.0);
+    t.curves = normalizedCurves(std::move(t.curves));
     return t;
 }
 
@@ -258,6 +260,17 @@ std::vector<std::string> describeTransform(const Transform& input)
         if (slash != std::string::npos)
             name = name.substr(slash + 1);
         lines.push_back("LUT " + name + " " + number(t.lutIntensity * 100.0, 0) + "%");
+    }
+    if (!t.curves.neutral()) {
+        std::string line = "Curve";
+        const char* separator = " ";
+        for (int i = 0; i < kCurveCount; ++i) {
+            if (t.curves.curve[static_cast<std::size_t>(i)].empty())
+                continue;
+            line += separator + std::string(curveChannelName(static_cast<CurveChannel>(i)));
+            separator = ", ";
+        }
+        lines.push_back(line);
     }
     return lines;
 }

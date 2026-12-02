@@ -3,6 +3,7 @@
 // Solo Windows: i tipi D3D11 dietro GpuDevice e GpuFrameConverter.
 #ifdef _WIN32
 
+#include "EditorCore/ColorCurves.h"
 #include "EditorCore/Compositor.h"
 #include "EditorCore/CubeLut.h"
 #include "EditorCore/GpuColor.h"
@@ -91,6 +92,9 @@ struct GpuFrameConverter::Impl
     std::shared_ptr<const CubeLut> lutSource;
     Microsoft::WRL::ComPtr<ID3D11Texture3D> lutTexture;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> lutView;
+    // La tabella delle curve RGB del livello (256 x 1), riscritta a ogni livello che le usa.
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> curveTexture;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> curveView;
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> makeTexture(int w, int h, DXGI_FORMAT format, UINT bind, D3D11_USAGE usage = D3D11_USAGE_DEFAULT,
                                                         UINT cpu = 0, UINT mips = 1, UINT misc = 0);

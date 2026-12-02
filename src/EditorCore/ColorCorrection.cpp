@@ -63,10 +63,19 @@ ColorLut::ColorLut(const Transform& t, PixelOrder order)
     }
     Transform grade = n;
     grade.lutFile.clear();
-    active = grade.hasColorCorrection() || cube != nullptr;
+    grade.curves = ColorCurves{};
+    hasCurves = !n.curves.neutral();
+    active = grade.hasColorCorrection() || cube != nullptr || hasCurves;
     for (int c = 0; c < 3; ++c)
         for (int v = 0; v < 256; ++v)
             table[c][v] = static_cast<std::uint8_t>(v);
+    if (hasCurves) {
+        const CurveTables tables = curveTables(n.curves);
+        for (int c = 0; c < 3; ++c)
+            for (int v = 0; v < 256; ++v)
+                curves[static_cast<std::size_t>(c)][static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(
+                    std::lround(tables[static_cast<std::size_t>(colorOf[static_cast<std::size_t>(c)])][static_cast<std::size_t>(v)] * 255.0f));
+    }
     if (!grade.hasColorCorrection())
         return;
     const ColorGains g = colorGains(t);
