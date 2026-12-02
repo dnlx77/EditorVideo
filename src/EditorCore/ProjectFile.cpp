@@ -215,6 +215,11 @@ const char* animKey(AnimParam p)
         case AnimParam::CropTop: return "ritaglioAlto";
         case AnimParam::CropBottom: return "ritaglioBasso";
         case AnimParam::Opacity: return "opacita";
+        case AnimParam::Exposure: return "esposizione";
+        case AnimParam::Contrast: return "contrasto";
+        case AnimParam::Saturation: return "saturazione";
+        case AnimParam::Temperature: return "temperatura";
+        case AnimParam::Tint: return "tinta";
         case AnimParam::Count: break;
     }
     return "";

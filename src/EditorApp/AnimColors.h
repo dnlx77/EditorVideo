@@ -19,6 +19,7 @@ inline QColor animGroupColor(core::AnimGroup group)
         case core::AnimGroup::Rotation: return QColor(255, 150, 40);  // arancione
         case core::AnimGroup::Crop: return QColor(190, 100, 235);     // viola
         case core::AnimGroup::Opacity: return QColor(235, 235, 235);  // bianco
+        case core::AnimGroup::Color: return QColor(240, 200, 60);     // giallo
     }
     return QColor(200, 200, 200);
 }
@@ -32,6 +33,7 @@ inline const char* animGroupName(core::AnimGroup group)
         case core::AnimGroup::Rotation: return "Rotazione";
         case core::AnimGroup::Crop: return "Ritaglio";
         case core::AnimGroup::Opacity: return "Opacità";
+        case core::AnimGroup::Color: return "Colore";
     }
     return "";
 }

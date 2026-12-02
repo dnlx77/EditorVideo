@@ -173,6 +173,23 @@ int runTransformTest(const QStringList&, qsizetype)
                 check(lastField == "colore_ripristina" && !applied.hasColorCorrection() && std::abs(applied.opacity - 0.4) < 1e-9,
                       "il ripristino del colore azzera solo il colore");
             }
+            // Il rombo della sezione anima tutto il colore (gruppo «Colore»).
+            core::AnimGroup keyGroup = core::AnimGroup::Scale;
+            int keyAction = -1;
+            panel.onAnimationAction = [&](core::AnimGroup g, PropertiesPanel::AnimAction a) {
+                keyGroup = g;
+                keyAction = static_cast<int>(a);
+            };
+            PropertiesPanel::AnimationState keyState;
+            keyState.enabled = true;
+            panel.showTransform(applied, 1, keyState);
+            QToolButton* colorKey = panel.findChild<QToolButton*>(QStringLiteral("chiave%1").arg(static_cast<int>(core::AnimGroup::Color)));
+            check(colorKey != nullptr && colorKey->isEnabled(), "la sezione Colore ha il suo rombo");
+            if (colorKey != nullptr) {
+                colorKey->click();
+                check(keyGroup == core::AnimGroup::Color && keyAction == static_cast<int>(PropertiesPanel::AnimAction::ToggleKey),
+                      "il rombo del colore mette la chiave sul gruppo Colore");
+            }
         }
         QToolButton* flip = nullptr;
         for (QToolButton* b : panel.findChildren<QToolButton*>()) {
