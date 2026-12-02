@@ -15,6 +15,7 @@
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QSlider>
@@ -373,6 +374,29 @@ int runTransformTest(const QStringList&, qsizetype)
                 if (auto* reset = panel.findChild<QToolButton*>(QStringLiteral("coloreRipristina")))
                     reset->click();
                 check(applied.curves.neutral(), "il ripristino del colore toglie anche le curve");
+            }
+        }
+        // Look pronti: il menu sostituisce tutta la correzione colore e lascia il resto.
+        {
+            auto* presetButton = panel.findChild<QToolButton*>(QStringLiteral("presetColore"));
+            check(presetButton != nullptr && presetButton->menu() != nullptr && presetButton->menu()->actions().size() >= 6, "c'è il menu dei look");
+            if (presetButton != nullptr && presetButton->menu() != nullptr) {
+                QAction* bw = nullptr;
+                for (QAction* a : presetButton->menu()->actions()) {
+                    if (a->text() == QStringLiteral("Bianco e nero"))
+                        bw = a;
+                }
+                check(bw != nullptr, "il menu ha «Bianco e nero»");
+                if (bw != nullptr) {
+                    applied = core::Transform{};
+                    applied.scaleX = 2.0;
+                    applied.exposure = 1.5;
+                    applied.lutFile = "C:/lut/prova.cube";
+                    bw->trigger();
+                    check(lastField == "preset" && std::abs(applied.saturation + 1.0) < 1e-9 && applied.exposure == 0.0 && applied.lutFile.empty()
+                              && std::abs(applied.scaleX - 2.0) < 1e-9,
+                          "un look sostituisce il colore e lascia la trasformazione");
+                }
             }
         }
         QToolButton* flip = nullptr;

@@ -49,6 +49,7 @@
     <ClInclude Include="TransformManip.h" />
     <ClInclude Include="ColorCorrection.h" />
     <ClInclude Include="ColorCurves.h" />
+    <ClInclude Include="ColorPresets.h" />
     <ClInclude Include="CubeLut.h" />
     <ClInclude Include="Compositor.h" />
     <ClInclude Include="BandedSws.h" />
@@ -113,6 +114,7 @@
     <ClCompile Include="TransformManip.cpp" />
     <ClCompile Include="ColorCorrection.cpp" />
     <ClCompile Include="ColorCurves.cpp" />
+    <ClCompile Include="ColorPresets.cpp" />
     <ClCompile Include="CubeLut.cpp" />
     <ClCompile Include="Compositor.cpp" />
     <ClCompile Include="FrameCompositor.cpp" />
