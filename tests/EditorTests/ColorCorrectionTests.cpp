@@ -92,7 +92,7 @@ TEST(ColorCorrection, TemperatureAndTintDependOnChannelOrder)
     EXPECT_EQ(magenta[2], 128);
 }
 
-TEST(ColorCorrection, CompositeLayerAppliesColorToCopyOnly)
+TEST(ColorCorrection, CompositeLayerAppliesColorWithoutTouchingTheSource)
 {
     constexpr int w = 64, h = 64;
     std::vector<std::uint8_t> source(w * h * 4, 255);

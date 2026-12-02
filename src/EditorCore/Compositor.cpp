@@ -76,19 +76,9 @@ void compositeLayer(std::uint8_t* canvas, int canvasStride, int canvasWidth, int
         }
     }
 
-    // Correzione colore sul pezzo (già ridotto, se lo è): su una copia, l'originale non si tocca.
-    std::vector<std::uint8_t> corrected;
-    if (t.hasColorCorrection()) {
-        if (reduced.empty()) {
-            corrected.resize(static_cast<std::size_t>(image.width) * image.height * 4);
-            for (int y = 0; y < image.height; ++y)
-                std::copy_n(image.data + static_cast<std::ptrdiff_t>(y) * image.stride, static_cast<std::size_t>(image.width) * 4,
-                            corrected.data() + static_cast<std::size_t>(y) * image.width * 4);
-            image = {corrected.data(), image.width * 4, image.width, image.height};
-        }
-        std::uint8_t* pixels = reduced.empty() ? corrected.data() : reduced.data();
-        applyColorCorrection(pixels, image.stride, image.width, image.height, order, t);
-    }
+    // Correzione colore: si applica al colore già interpolato di ogni pixel dello schermo (come lo shader della GPU), non ai pixel
+    // del file: con curve ripide (contrasto, esposizione) correggere prima e interpolare dopo dà bordi diversi.
+    const ColorLut lut(t, order);
 
     // L'area dello schermo toccata dal pezzo.
     const PixelBounds box = pixelBounds(g.corners, canvasWidth, canvasHeight);
@@ -147,10 +137,16 @@ void compositeLayer(std::uint8_t* canvas, int canvasStride, int canvasWidth, int
                 const std::uint8_t* p10 = image.data + static_cast<std::ptrdiff_t>(iy1) * image.stride + ix0 * 4;
                 const std::uint8_t* p11 = image.data + static_cast<std::ptrdiff_t>(iy1) * image.stride + ix1 * 4;
                 const int alpha = std::clamp(static_cast<int>(coverage * static_cast<float>(alphaScale) + 0.5f), 0, 256);
+                std::uint8_t sampled[3];
                 for (int c = 0; c < 3; ++c) {
                     const int top2 = p00[c] * (256 - wx) + p01[c] * wx;
                     const int bot2 = p10[c] * (256 - wx) + p11[c] * wx;
-                    const int color = (top2 * (256 - wy) + bot2 * wy + 32768) >> 16;
+                    sampled[c] = static_cast<std::uint8_t>((top2 * (256 - wy) + bot2 * wy + 32768) >> 16);
+                }
+                if (lut.active)
+                    lut.apply(sampled);
+                for (int c = 0; c < 3; ++c) {
+                    const int color = sampled[c];
                     dst[c] = static_cast<std::uint8_t>(alpha >= 256 ? color : (color * alpha + dst[c] * (256 - alpha) + 128) >> 8);
                 }
                 dst[3] = 255;
