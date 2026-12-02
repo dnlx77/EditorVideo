@@ -230,6 +230,11 @@ TEST(TransformFile, SavesAndReloadsAndOldFilesStayOldVersion)
     t.cropBottom = 0.0625;
     t.flipVertical = true;
     t.opacity = 0.4;
+    t.exposure = 1.25;
+    t.contrast = -0.3;
+    t.saturation = 0.5;
+    t.temperature = -0.75;
+    t.tint = 0.125;
     project.setTransform({id}, t);
     const std::string json = projectToJson("C:/prova/montaggio.evproj", project, view);
     EXPECT_EQ(parseJson(json)["versione"].asInteger(), kProjectFormatVersion);
@@ -285,4 +290,59 @@ TEST(Transform, DescribeListsOnlyWhatChanged)
     Transform opacityOnly;
     opacityOnly.opacity = 0.4;
     EXPECT_EQ(describeTransform(opacityOnly), std::vector<std::string>{"Opacità 40%"});
+}
+
+// Correzione colore (C2): modello dati.
+TEST(Transform, ColorCorrectionDefaultsToNeutralAndDoesNotMovePicture)
+{
+    Transform t;
+    EXPECT_FALSE(t.hasColorCorrection());
+    t.exposure = 0.5;
+    EXPECT_TRUE(t.hasColorCorrection());
+    EXPECT_FALSE(t.isIdentity());
+    EXPECT_FALSE(t.movesPicture());  // il colore non sposta né deforma l'immagine
+    t.scaleX = 2.0;
+    EXPECT_TRUE(t.movesPicture());
+}
+
+TEST(Transform, ColorValuesAreLimitedAndNonFiniteGoNeutral)
+{
+    Transform t;
+    t.exposure = 99.0;
+    t.contrast = -5.0;
+    t.saturation = std::nan("");
+    t.temperature = 2.0;
+    t.tint = -2.0;
+    const Transform n = normalized(t);
+    EXPECT_DOUBLE_EQ(n.exposure, kMaxExposure);
+    EXPECT_DOUBLE_EQ(n.contrast, -1.0);
+    EXPECT_DOUBLE_EQ(n.saturation, 0.0);
+    EXPECT_DOUBLE_EQ(n.temperature, 1.0);
+    EXPECT_DOUBLE_EQ(n.tint, -1.0);
+}
+
+TEST(Transform, DescribeListsColorCorrection)
+{
+    Transform t;
+    t.exposure = 1.0;
+    t.contrast = 0.2;
+    t.saturation = -0.5;
+    t.temperature = 0.1;
+    t.tint = -0.05;
+    const std::vector<std::string> expected = {"Esposizione +1 EV", "Contrasto +20%", "Saturazione -50%", "Temperatura +10%", "Tinta -5%"};
+    EXPECT_EQ(describeTransform(t), expected);
+}
+
+TEST(TransformFile, OldProjectsWithoutColorLoadNeutral)
+{
+    int id = 0;
+    Project project = oneClip(id);
+    Transform t;
+    t.scaleX = 0.5;
+    project.setTransform({id}, t);
+    ProjectView view;
+    const std::string json = projectToJson("C:/prova/montaggio.evproj", project, view);
+    EXPECT_EQ(json.find("esposizione"), std::string::npos);  // niente colore: nessuna chiave scritta
+    const LoadedProject loaded = projectFromJson("C:/prova/montaggio.evproj", json);
+    EXPECT_FALSE(loaded.project.sequence().fragments()[0].transform.hasColorCorrection());
 }
