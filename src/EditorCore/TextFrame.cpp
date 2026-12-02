@@ -126,7 +126,7 @@ const AVFrame* TextFrameBlender::blendTransformed(const AVFrame* frame, const Tr
     mark = Clock::now();
     // compositeLayer non guarda i canali: RGBA si comporta come BGRA.
     compositeLayer(rgba_.data(), width_ * 4, width_, height_, BgraImage{layer_.data(), sourceWidth * 4, sourceWidth, sourceHeight},
-                   transform);
+                   transform, PixelOrder::Rgba);
     timing_.composite += since(mark);
     return toYuv(texts, frame);
 }
