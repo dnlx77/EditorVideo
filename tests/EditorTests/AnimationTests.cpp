@@ -215,6 +215,8 @@ TEST(AnimationFile, SavesAndReloadsPiecesAndLayerPieces)
     b.c2y = 1.4;
     anim.track(AnimParam::ScaleX) = {b, key(3.5, 1.5, Interp::Hold), key(7.0, 1.0, Interp::Smooth)};
     anim.track(AnimParam::PosY) = {key(-2.0, -100.5)};  // chiave fuori dal pezzo: resta
+    anim.track(AnimParam::Exposure) = {key(0.5, -1.5), key(2.5, 2.0, Interp::Smooth)};  // colore
+    anim.track(AnimParam::Tint) = {key(1.0, 0.25)};
     project.setAnimation({id}, anim);
 
     const int file = project.sequence().find(id)->clipId;
@@ -613,4 +615,67 @@ TEST(TextAnimation, SavesAndReloadsTheTransformAndTheKeysOfTexts)
     const std::string untouchedJson = projectToJson("C:/prova/montaggio.evproj", untouched, view);
     EXPECT_EQ(untouchedJson.find("trasformazione"), std::string::npos);
     EXPECT_EQ(untouchedJson.find("animazione"), std::string::npos);
+}
+
+// Animazione del colore (C6): un gruppo con i cinque valori.
+TEST(AnimationColor, GroupHasFiveParamsAndEvaluatesBetweenKeys)
+{
+    EXPECT_EQ(groupParams(AnimGroup::Color).size(), 5u);
+    TransformAnimation anim;
+    anim.track(AnimParam::Exposure) = {key(0.0, -1.0), key(2.0, 1.0)};
+    anim.track(AnimParam::Saturation) = {key(0.0, 0.0), key(2.0, -1.0)};
+    Transform base;
+    base.contrast = 0.3;  // non animato: resta quello fisso
+    const Transform mid = evaluateTransform(base, anim, 1.0);
+    EXPECT_NEAR(mid.exposure, 0.0, 1e-9);
+    EXPECT_NEAR(mid.saturation, -0.5, 1e-9);
+    EXPECT_NEAR(mid.contrast, 0.3, 1e-9);
+    const Transform after = evaluateTransform(base, anim, 5.0);
+    EXPECT_NEAR(after.exposure, 1.0, 1e-9);  // dopo l'ultima chiave resta il suo valore
+    EXPECT_TRUE(after.hasColorCorrection());
+    // Valori fuori dai limiti si limitano alla valutazione.
+    anim.track(AnimParam::Exposure) = {key(0.0, 9.0)};
+    EXPECT_NEAR(evaluateTransform(base, anim, 0.0).exposure, kMaxExposure, 1e-9);
+}
+
+TEST(AnimationColor, DiamondAnimatesAllFiveAndResetRestoresBase)
+{
+    TransformAnimation anim;
+    Transform base;
+    base.exposure = 0.5;
+    base.tint = -0.2;
+    toggleGroupKey(anim, base, AnimGroup::Color, 1.0);
+    for (const AnimParam p : groupParams(AnimGroup::Color)) {
+        ASSERT_EQ(anim.track(p).size(), 1u);
+        EXPECT_NEAR(anim.track(p)[0].value, paramValue(base, p), 1e-12);
+    }
+    EXPECT_FALSE(anim.animated(AnimParam::Opacity));  // gli altri gruppi non si toccano
+    EXPECT_TRUE(groupState(anim, AnimGroup::Color, 1.0, 0.0, 4.0).keyAtCursor);
+    resetGroup(anim, base, AnimGroup::Color);
+    EXPECT_TRUE(anim.empty());
+    EXPECT_FALSE(base.hasColorCorrection());
+}
+
+TEST(AnimationColor, EditingAnAnimatedColorValueAddsAKey)
+{
+    TransformAnimation anim;
+    anim.track(AnimParam::Exposure) = {key(0.0, 0.0), key(4.0, 1.0)};
+    Transform base;
+    const Transform shown = evaluateTransform(base, anim, 2.0);
+    Transform edited = shown;
+    edited.exposure = 2.0;  // animato: riceve una chiave
+    edited.contrast = 0.4;  // non animato: cambia il valore fisso
+    ASSERT_TRUE(applyEditWithKeys(anim, base, shown, edited, 2.0));
+    EXPECT_EQ(anim.track(AnimParam::Exposure).size(), 3u);
+    EXPECT_NEAR(base.contrast, 0.4, 1e-9);
+    EXPECT_FALSE(anim.animated(AnimParam::Contrast));
+}
+
+TEST(AnimationColor, DescribeMentionsAnimatedColor)
+{
+    TransformAnimation anim;
+    anim.track(AnimParam::Temperature) = {key(0.0, 0.0), key(1.0, 0.5)};
+    const std::vector<std::string> lines = describeAnimation(Transform{}, anim);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0], "Colore animato");
 }

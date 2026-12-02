@@ -125,6 +125,7 @@ QToolButton* PropertiesPanel::resetButton(const QString& tip, const std::string&
     button->setToolTip(tip);
     button->setAutoRaise(true);
     button->setFixedSize(18, 18);
+    button->setObjectName(QString::fromStdString(field) + QStringLiteral("Ripristina"));
     connect(button, &QToolButton::clicked, this, [this, field, group, reset] {
         // Con un'animazione il ripristino la spegne (valori di base): non è una modifica che mette una chiave.
         if (groupAnimated_[static_cast<std::size_t>(group)])
@@ -475,42 +476,15 @@ QWidget* PropertiesPanel::buildTransformPage()
     connect(flipH_, &QToolButton::toggled, this, [this](bool on) { edited("specchioOrizzontale", [on](core::Transform& t) { t.flipHorizontal = on; }); });
     connect(flipV_, &QToolButton::toggled, this, [this](bool on) { edited("specchioVerticale", [on](core::Transform& t) { t.flipVertical = on; }); });
 
-    // Colore: esposizione, contrasto, saturazione, temperatura, tinta (0 = nessuna correzione). Niente rombi: l'animazione dei
-    // valori colore non c'è ancora. Il ripristino azzera i cinque valori.
+    // Colore: esposizione, contrasto, saturazione, temperatura, tinta (0 = nessuna correzione), con un rombo per tutta la sezione.
+    // Il ripristino azzera i cinque valori (e l'animazione, se c'è).
     {
-        auto* separator = new QFrame;
-        separator->setFrameShape(QFrame::HLine);
-        separator->setFrameShadow(QFrame::Plain);
-        separator->setEnabled(false);
-        root->addSpacing(2);
-        root->addWidget(separator);
-        auto* section = new QWidget;
-        auto* v = new QVBoxLayout(section);
-        v->setContentsMargins(0, 0, 0, 0);
-        v->setSpacing(2);
-        auto* header = new QHBoxLayout;
-        auto* heading = new QLabel(QStringLiteral("Colore"));
-        QFont bold = heading->font();
-        bold.setBold(true);
-        heading->setFont(bold);
-        header->addWidget(heading);
-        header->addStretch(1);
-        auto* reset = new QToolButton;
-        reset->setText(QStringLiteral("↺"));
-        reset->setToolTip(QStringLiteral("Ripristina il colore (nessuna correzione)"));
-        reset->setObjectName(QStringLiteral("coloreRipristina"));
-        reset->setAutoRaise(true);
-        reset->setFixedSize(18, 18);
-        connect(reset, &QToolButton::clicked, this, [this] {
-            edited("colore_ripristina", [](core::Transform& t) {
-                t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
-            });
+        QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) {
+            t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
         });
-        header->addWidget(reset);
-        v->addLayout(header);
-        root->addWidget(section);
-        colorSeparator_ = separator;
-        colorSection_ = section;
+        // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
+        colorSection_ = root->itemAt(root->count() - 1)->widget();
+        colorSeparator_ = root->itemAt(root->count() - 2)->widget();
 
         exposure_ = addRow(v, QStringLiteral("Esposizione"), -core::kMaxExposure, core::kMaxExposure, 0.05, 2, QStringLiteral(" EV"),
                            -40, 40, 10.0, "esposizione");

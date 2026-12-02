@@ -61,6 +61,11 @@ double paramValue(const Transform& t, AnimParam p)
         case AnimParam::CropTop: return t.cropTop;
         case AnimParam::CropBottom: return t.cropBottom;
         case AnimParam::Opacity: return t.opacity;
+        case AnimParam::Exposure: return t.exposure;
+        case AnimParam::Contrast: return t.contrast;
+        case AnimParam::Saturation: return t.saturation;
+        case AnimParam::Temperature: return t.temperature;
+        case AnimParam::Tint: return t.tint;
         case AnimParam::Count: break;
     }
     return 0.0;
@@ -79,6 +84,11 @@ void setParamValue(Transform& t, AnimParam p, double value)
         case AnimParam::CropTop: t.cropTop = value; break;
         case AnimParam::CropBottom: t.cropBottom = value; break;
         case AnimParam::Opacity: t.opacity = value; break;
+        case AnimParam::Exposure: t.exposure = value; break;
+        case AnimParam::Contrast: t.contrast = value; break;
+        case AnimParam::Saturation: t.saturation = value; break;
+        case AnimParam::Temperature: t.temperature = value; break;
+        case AnimParam::Tint: t.tint = value; break;
         case AnimParam::Count: break;
     }
 }
@@ -425,6 +435,8 @@ std::vector<std::string> describeAnimation(const Transform& base, const Transfor
         lines.push_back("Ritaglio animato");
     if (animated(AnimGroup::Opacity))
         pair("Opacità", numberText(first.opacity * 100.0, 1) + "%", numberText(last.opacity * 100.0, 1) + "%");
+    if (animated(AnimGroup::Color))
+        lines.push_back("Colore animato");
     return lines;
 }
 
@@ -589,6 +601,8 @@ std::vector<AnimParam> groupParams(AnimGroup group)
         case AnimGroup::Rotation: return {AnimParam::Rotation};
         case AnimGroup::Crop: return {AnimParam::CropLeft, AnimParam::CropRight, AnimParam::CropTop, AnimParam::CropBottom};
         case AnimGroup::Opacity: return {AnimParam::Opacity};
+        case AnimGroup::Color:
+            return {AnimParam::Exposure, AnimParam::Contrast, AnimParam::Saturation, AnimParam::Temperature, AnimParam::Tint};
     }
     return {};
 }

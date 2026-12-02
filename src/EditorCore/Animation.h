@@ -33,6 +33,11 @@ enum class AnimParam : int
     CropTop,
     CropBottom,
     Opacity,
+    Exposure,     // correzione colore: esposizione in stop, gli altri quattro da -1 a 1
+    Contrast,
+    Saturation,
+    Temperature,
+    Tint,
     Count
 };
 inline constexpr std::size_t kAnimParamCount = static_cast<std::size_t>(AnimParam::Count);
@@ -50,7 +55,7 @@ enum class Interp : int
 struct AnimKey
 {
     double time = 0.0;   // secondi nel file di origine
-    double value = 0.0;  // nell'unità del parametro (scala 1 = 100%, rotazione in gradi, ritaglio e opacità 0..1)
+    double value = 0.0;  // nell'unità del parametro (scala 1 = 100%, rotazione in gradi, ritaglio e opacità 0..1, esposizione in stop, gli altri colori -1..1)
     Interp interp = Interp::Linear;
     double c1x = 0.25, c1y = 0.1, c2x = 0.25, c2y = 1.0;  // usati solo con Interp::Bezier
 
@@ -171,8 +176,9 @@ enum class AnimGroup : int
     Rotation,
     Crop,  // i quattro lati
     Opacity,
+    Color,  // esposizione, contrasto, saturazione, temperatura e tinta
 };
-inline constexpr int kAnimGroupCount = 5;
+inline constexpr int kAnimGroupCount = 6;
 std::vector<AnimParam> groupParams(AnimGroup group);
 // Le modifiche su tutti i parametri di un gruppo che hanno una chiave a quell'istante (la riga dei rombi della linea del tempo
 // ha una sotto-riga per gruppo). moveGroupKeys non fa niente se in `toTime` c'è già una chiave di uno di quei parametri.
