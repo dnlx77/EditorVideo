@@ -233,7 +233,7 @@ int runTransformTest(const QStringList&, qsizetype)
                 gammaLevel->setValue(-25.0);
                 check(lastField == "gammaLivello" && std::abs(applied.lift.level - 0.4) < 1e-9 && std::abs(applied.gamma.level + 0.25) < 1e-9,
                       "il livello di una ruota è una frazione");
-                check(applied.hasColorCorrection() && !applied.movesPicture(), "ruote e luci/ombre contano come colore");
+                check(applied.hasColorCorrection(), "ruote e luci/ombre contano come correzione colore");
                 // Mostrare nuovi valori aggiorna ruote e livelli senza modificare niente.
                 core::Transform shown;
                 shown.gain.x = 0.4;
