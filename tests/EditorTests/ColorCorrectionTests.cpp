@@ -98,6 +98,39 @@ TEST(ColorCorrection, CubeLutComesAfterTheOtherCorrections)
     EXPECT_EQ(px[1], px[2]);
 }
 
+TEST(ColorCorrection, CurvesWorkPerChannelWithMasterAndFollowChannelOrder)
+{
+    Transform t;
+    t.curves.of(CurveChannel::Red) = {{0.0, 0.0}, {1.0, 0.5}};  // il rosso dimezza
+    // Rosso 200, verde 100, blu 50: il rosso va a ~100, il resto resta, in qualunque ordine dei byte.
+    const auto bgra = corrected({50, 100, 200}, t, PixelOrder::Bgra);
+    EXPECT_NEAR(bgra[2], 100, 1);
+    EXPECT_EQ(bgra[0], 50);
+    EXPECT_EQ(bgra[1], 100);
+    const auto rgba = corrected({200, 100, 50}, t, PixelOrder::Rgba);
+    EXPECT_NEAR(rgba[0], 100, 1);
+    EXPECT_EQ(rgba[1], 100);
+    EXPECT_EQ(rgba[2], 50);
+    // La master vale per tutti: alza il nero.
+    t = Transform{};
+    t.curves.of(CurveChannel::Master) = {{0.0, 0.2}, {1.0, 1.0}};
+    const auto black = corrected({0, 0, 0}, t);
+    EXPECT_NEAR(black[0], 51, 1);
+    EXPECT_EQ(black[0], black[1]);
+    EXPECT_EQ(corrected({255, 255, 255}, t)[0], 255);
+    EXPECT_TRUE(ColorLut(t, PixelOrder::Bgra).active);
+}
+
+TEST(ColorCorrection, CurvesComeAfterTheLutAndTheOtherCorrections)
+{
+    Transform t;
+    t.lutFile = writeCube("negativo3.cube", 0);
+    t.curves.of(CurveChannel::Master) = {{0.0, 0.0}, {1.0, 0.5}};  // dopo il negativo, dimezza
+    // Nero: negativo = bianco (255), poi la curva lo porta a ~128; se fosse prima darebbe 255 -> 0 -> 0 -> 127 per altre vie.
+    EXPECT_NEAR(corrected({0, 0, 0}, t)[0], 128, 1);
+    EXPECT_NEAR(corrected({255, 255, 255}, t)[0], 0, 1);
+}
+
 TEST(ColorCorrection, NeutralLeavesPixelsAlone)
 {
     EXPECT_EQ(corrected({10, 120, 250}, Transform{}), (std::array<int, 3>{10, 120, 250}));

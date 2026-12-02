@@ -1,4 +1,5 @@
 #include "EditorApp/ColorWheelWidget.h"
+#include "EditorApp/CurveEditorWidget.h"
 #include "EditorApp/MainWindow.h"
 #include "EditorApp/PlayerWidget.h"
 #include "EditorApp/PropertiesPanel.h"
@@ -301,6 +302,77 @@ int runTransformTest(const QStringList&, qsizetype)
                     reset->click();
                 check(applied.lutFile.empty() && std::abs(applied.lutIntensity - 1.0) < 1e-9, "il ripristino del colore toglie anche la LUT");
                 std::filesystem::remove_all(dir);
+            }
+        }
+        // Curve RGB: il pulsante apre l'editor; col mouse si aggiunge, sposta e toglie un punto; ogni canale ha la sua curva.
+        {
+            auto* toggle = panel.findChild<QToolButton*>(QStringLiteral("curveMostra"));
+            auto* editor = static_cast<CurveEditorWidget*>(panel.findChild<QWidget*>(QStringLiteral("curveEditor")));  // (senza moc)
+            auto* redButton = panel.findChild<QToolButton*>(QStringLiteral("curvaRosso"));
+            auto* resetButton = panel.findChild<QToolButton*>(QStringLiteral("curvaRipristina"));
+            check(toggle && editor && redButton && resetButton, "ci sono i comandi delle curve");
+            if (toggle && editor && redButton && resetButton) {
+                core::Transform start;
+                panel.showTransform(start, 1);
+                check(!editor->isVisibleTo(&panel), "l'editor delle curve parte chiuso");
+                toggle->click();
+                check(editor->isVisibleTo(&panel), "il pulsante apre l'editor delle curve");
+                const auto mouse = [&](QEvent::Type type, const QPointF& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+                    QMouseEvent e(type, pos, editor->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+                    QCoreApplication::sendEvent(editor, &e);
+                };
+                const auto press = [&](double x, double y, Qt::MouseButton b = Qt::LeftButton) {
+                    mouse(QEvent::MouseButtonPress, editor->pointToPosition(x, y), b, b);
+                };
+                const auto move = [&](double x, double y) { mouse(QEvent::MouseMove, editor->pointToPosition(x, y), Qt::NoButton, Qt::LeftButton); };
+                const auto release = [&](double x, double y) { mouse(QEvent::MouseButtonRelease, editor->pointToPosition(x, y), Qt::LeftButton, Qt::NoButton); };
+                // Un clic nel vuoto aggiunge un punto (sulla diagonale compaiono prima i due estremi).
+                press(0.5, 0.8);
+                release(0.5, 0.8);
+                const core::Curve& master = applied.curves.of(core::CurveChannel::Master);
+                check(lastField == "curve" && master.size() == 3 && std::abs(master[1].x - 0.5) < 0.02 && std::abs(master[1].y - 0.8) < 0.02,
+                      "un clic nell'editor aggiunge un punto alla curva master");
+                check(applied.hasColorCorrection() && applied.curves.of(core::CurveChannel::Red).empty(), "le curve contano come colore, le altre restano vuote");
+                // Trascinare il punto lo sposta.
+                press(0.5, 0.8);
+                move(0.4, 0.3);
+                release(0.4, 0.3);
+                const core::Curve& moved = applied.curves.of(core::CurveChannel::Master);
+                check(moved.size() == 3 && std::abs(moved[1].x - 0.4) < 0.02 && std::abs(moved[1].y - 0.3) < 0.02, "trascinare un punto lo sposta");
+                // L'estremo si muove solo in verticale.
+                press(0.0, 0.0);
+                move(0.3, 0.2);
+                release(0.3, 0.2);
+                const core::Curve& ends = applied.curves.of(core::CurveChannel::Master);
+                check(ends.size() == 3 && ends[0].x == 0.0 && std::abs(ends[0].y - 0.2) < 0.02, "l'estremo sinistro si alza ma non si sposta di lato");
+                // Il canale rosso ha la sua curva.
+                redButton->click();
+                press(0.5, 0.6);
+                release(0.5, 0.6);
+                check(applied.curves.of(core::CurveChannel::Red).size() == 3 && applied.curves.of(core::CurveChannel::Master).size() == 3,
+                      "ogni canale ha la sua curva");
+                // Clic destro su un punto lo toglie (ma non un estremo).
+                press(0.5, 0.6, Qt::RightButton);
+                mouse(QEvent::MouseButtonRelease, editor->pointToPosition(0.5, 0.6), Qt::RightButton, Qt::NoButton);
+                check(applied.curves.of(core::CurveChannel::Red).size() == 2, "il clic destro toglie un punto");
+                press(1.0, 1.0, Qt::RightButton);
+                check(applied.curves.of(core::CurveChannel::Red).size() == 2, "gli estremi non si tolgono");
+                // Mostrando un altro pezzo l'editor segue i suoi valori.
+                core::Transform other;
+                other.curves.of(core::CurveChannel::Blue) = {{0.0, 0.0}, {0.5, 0.7}, {1.0, 1.0}};
+                panel.showTransform(other, 1);
+                check(editor->curves() == other.curves, "l'editor mostra le curve del pezzo scelto");
+                // Il ripristino della curva scelta (rosso) e quello del colore.
+                applied = core::Transform{};
+                applied.curves = other.curves;
+                applied.curves.of(core::CurveChannel::Red) = {{0.0, 0.1}, {1.0, 1.0}};
+                panel.showTransform(applied, 1);
+                resetButton->click();
+                check(applied.curves.of(core::CurveChannel::Red).empty() && !applied.curves.of(core::CurveChannel::Blue).empty(),
+                      "il ripristino della curva toglie solo quella scelta");
+                if (auto* reset = panel.findChild<QToolButton*>(QStringLiteral("coloreRipristina")))
+                    reset->click();
+                check(applied.curves.neutral(), "il ripristino del colore toglie anche le curve");
             }
         }
         QToolButton* flip = nullptr;

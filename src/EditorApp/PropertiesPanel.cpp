@@ -1,6 +1,7 @@
 #include "EditorApp/PropertiesPanel.h"
 #include "EditorApp/AnimColors.h"
 #include "EditorApp/ColorWheelWidget.h"
+#include "EditorApp/CurveEditorWidget.h"
 #include "EditorCore/CubeLut.h"
 #include "EditorCore/PathUtil.h"
 #include "EditorApp/TextEditorPanel.h"
@@ -519,6 +520,7 @@ QWidget* PropertiesPanel::buildTransformPage()
             t.lift = t.gamma = t.gain = core::ColorWheel{};
             t.lutFile.clear();
             t.lutIntensity = 1.0;
+            t.curves = core::ColorCurves{};
         });
         // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
         colorSection_ = root->itemAt(root->count() - 1)->widget();
@@ -619,6 +621,59 @@ QWidget* PropertiesPanel::buildTransformPage()
         connect(lutIntensity_.spin, &QDoubleSpinBox::valueChanged, this, [this](double value) {
             edited("lutIntensita", [value](core::Transform& t) { t.lutIntensity = value / 100.0; });
         });
+
+        // Le curve RGB: un pulsante apre l'editor (quattro canali e il quadrato con la curva); chiuso non occupa posto.
+        curvesToggle_ = new QToolButton;
+        curvesToggle_->setObjectName(QStringLiteral("curveMostra"));
+        curvesToggle_->setText(QStringLiteral("▸ Curve RGB"));
+        curvesToggle_->setCheckable(true);
+        curvesToggle_->setAutoRaise(true);
+        curvesToggle_->setToolTip(QStringLiteral("Mostra l'editor delle curve (master, rosso, verde, blu), dopo la LUT"));
+        v->addWidget(curvesToggle_);
+        curvesBox_ = new QWidget;
+        curvesBox_->setVisible(false);
+        auto* curvesLayout = new QVBoxLayout(curvesBox_);
+        curvesLayout->setContentsMargins(0, 0, 0, 0);
+        curvesLayout->setSpacing(2);
+        auto* channels = new QHBoxLayout;
+        channels->setSpacing(2);
+        curveEditor_ = new CurveEditorWidget;
+        curveEditor_->setObjectName(QStringLiteral("curveEditor"));
+        static const char* const channelNames[core::kCurveCount] = {"curvaMaster", "curvaRosso", "curvaVerde", "curvaBlu"};
+        static const char* const channelTexts[core::kCurveCount] = {"RGB", "R", "G", "B"};
+        for (int i = 0; i < core::kCurveCount; ++i) {
+            auto* button = new QToolButton;
+            button->setObjectName(QString::fromLatin1(channelNames[i]));
+            button->setText(QString::fromLatin1(channelTexts[i]));
+            button->setCheckable(true);
+            button->setAutoExclusive(true);
+            button->setChecked(i == 0);
+            button->setAutoRaise(true);
+            button->setFixedHeight(20);
+            button->setToolTip(QStringLiteral("Curva %1").arg(QString::fromUtf8(core::curveChannelName(static_cast<core::CurveChannel>(i)))));
+            curveChannels_[static_cast<std::size_t>(i)] = button;
+            channels->addWidget(button);
+            connect(button, &QToolButton::clicked, this, [this, i] { curveEditor_->setChannel(static_cast<core::CurveChannel>(i)); });
+        }
+        channels->addStretch(1);
+        auto* resetCurve = new QToolButton;
+        resetCurve->setObjectName(QStringLiteral("curvaRipristina"));
+        resetCurve->setText(QStringLiteral("↺"));
+        resetCurve->setAutoRaise(true);
+        resetCurve->setFixedSize(18, 18);
+        resetCurve->setToolTip(QStringLiteral("Riporta la curva scelta alla diagonale"));
+        channels->addWidget(resetCurve);
+        curvesLayout->addLayout(channels);
+        curvesLayout->addWidget(curveEditor_, 0, Qt::AlignHCenter);
+        v->addWidget(curvesBox_);
+        connect(curvesToggle_, &QToolButton::toggled, this, [this](bool on) {
+            curvesBox_->setVisible(on);
+            curvesToggle_->setText(on ? QStringLiteral("▾ Curve RGB") : QStringLiteral("▸ Curve RGB"));
+        });
+        connect(resetCurve, &QToolButton::clicked, this, [this] { curveEditor_->resetCurrent(); });
+        curveEditor_->onChanged = [this](const core::ColorCurves& curves) {
+            edited("curve", [curves](core::Transform& t) { t.curves = curves; });
+        };
     }
 
     root->addStretch(1);
@@ -874,6 +929,13 @@ void PropertiesPanel::updateTransformControls(const core::Transform& t, int coun
     setWheel(gamma_, t.gamma);
     setWheel(gain_, t.gain);
     set(lutIntensity_, t.lutIntensity * 100.0);
+    curveEditor_->setCurves(t.curves);
+    for (int i = 0; i < core::kCurveCount; ++i) {
+        // Un puntino sul canale che ha una curva diversa dalla diagonale.
+        static const char* const texts[core::kCurveCount] = {"RGB", "R", "G", "B"};
+        curveChannels_[static_cast<std::size_t>(i)]->setText(QString::fromLatin1(texts[i])
+                                                             + (t.curves.curve[static_cast<std::size_t>(i)].empty() ? QString() : QStringLiteral("•")));
+    }
     {
         // Il nome della LUT sul pulsante (con un avviso se il file non si legge) e il pulsante per toglierla.
         QString text = QStringLiteral("Scegli…");

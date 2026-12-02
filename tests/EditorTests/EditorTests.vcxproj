@@ -42,6 +42,7 @@
     <ClCompile Include="AudioTracksTests.cpp" />
     <ClCompile Include="TextTracksTests.cpp" />
     <ClCompile Include="ColorCorrectionTests.cpp" />
+    <ClCompile Include="ColorCurvesTests.cpp" />
     <ClCompile Include="CubeLutTests.cpp" />
     <ClCompile Include="TransformTests.cpp" />
     <ClCompile Include="AnimationTests.cpp" />
