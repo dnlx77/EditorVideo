@@ -197,9 +197,9 @@ int runTransformTest(const QStringList&, qsizetype)
         {
             auto* shadows = child<QDoubleSpinBox>(panel, "ombre");
             auto* highlights = child<QDoubleSpinBox>(panel, "luci");
-            auto* liftWheel = panel.findChild<ColorWheelWidget*>(QStringLiteral("lift"));
-            auto* gainWheel = panel.findChild<ColorWheelWidget*>(QStringLiteral("gain"));
-            auto* gammaWheel = panel.findChild<ColorWheelWidget*>(QStringLiteral("gamma"));
+            auto* liftWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("lift")));  // (senza moc: niente findChild<ColorWheelWidget*>)
+            auto* gainWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("gain")));  // (senza moc: niente findChild<ColorWheelWidget*>)
+            auto* gammaWheel = static_cast<ColorWheelWidget*>(panel.findChild<QWidget*>(QStringLiteral("gamma")));  // (senza moc: niente findChild<ColorWheelWidget*>)
             auto* liftLevel = child<QDoubleSpinBox>(panel, "liftLivello");
             auto* gammaLevel = child<QDoubleSpinBox>(panel, "gammaLivello");
             // Il mouse sulla ruota: pressione, (doppio clic) e rilascio, come i tre eventi veri.
