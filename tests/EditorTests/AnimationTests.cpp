@@ -623,7 +623,7 @@ TEST(TextAnimation, SavesAndReloadsTheTransformAndTheKeysOfTexts)
 // Animazione del colore (C6): un gruppo con tutti i valori del colore.
 TEST(AnimationColor, GroupEvaluatesBetweenKeys)
 {
-    EXPECT_EQ(groupParams(AnimGroup::Color).size(), 16u);
+    EXPECT_EQ(groupParams(AnimGroup::Color).size(), 17u);
     TransformAnimation anim;
     anim.track(AnimParam::Exposure) = {key(0.0, -1.0), key(2.0, 1.0)};
     anim.track(AnimParam::Saturation) = {key(0.0, 0.0), key(2.0, -1.0)};
@@ -678,7 +678,7 @@ TEST(AnimationColor, WheelsAndTonesAreAnimatedAsColorGroup)
 {
     // Tutti i parametri nuovi stanno nel gruppo Colore e si leggono e scrivono sulla trasformazione.
     const std::vector<AnimParam> color = groupParams(AnimGroup::Color);
-    EXPECT_EQ(color.size(), 16u);
+    EXPECT_EQ(color.size(), 17u);
     for (const AnimParam p : {AnimParam::Highlights, AnimParam::Shadows, AnimParam::LiftX, AnimParam::LiftY, AnimParam::LiftLevel,
                               AnimParam::GammaX, AnimParam::GammaY, AnimParam::GammaLevel, AnimParam::GainX, AnimParam::GainY,
                               AnimParam::GainLevel})

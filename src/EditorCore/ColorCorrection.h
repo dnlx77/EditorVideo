@@ -1,9 +1,11 @@
 #pragma once
 
+#include "EditorCore/CubeLut.h"
 #include "EditorCore/Transform.h"
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 namespace editor::core {
 
@@ -50,6 +52,9 @@ struct ColorLut
     std::array<std::array<std::uint8_t, 256>, 3> table{};
     int saturation = 256;  // 256 = invariata
     bool active = false;   // false: niente da fare (tutte le correzioni neutre)
+    // La LUT .cube (dopo saturazione e il resto), se la trasformazione ne ha una che si legge, e quanto vale (0..256).
+    std::shared_ptr<const CubeLut> cube;
+    int cubeIntensity = 256;
 
     ColorLut() = default;
     ColorLut(const Transform& t, PixelOrder order);
@@ -57,24 +62,29 @@ struct ColorLut
     // Corregge un pixel (3 byte).
     void apply(std::uint8_t* px) const
     {
-        const int a = table[0][px[0]];
-        const int b = table[1][px[1]];
-        const int c = table[2][px[2]];
-        if (saturation == 256) {
-            px[0] = static_cast<std::uint8_t>(a);
-            px[1] = static_cast<std::uint8_t>(b);
-            px[2] = static_cast<std::uint8_t>(c);
-            return;
+        int a = table[0][px[0]];
+        int b = table[1][px[1]];
+        int c = table[2][px[2]];
+        if (saturation != 256) {
+            // Luminanza BT.709: la posizione di rosso e blu cambia, ma i pesi seguono il canale giusto (vedi lumaWeight).
+            const int luma = (a * weight[0] + b * weight[1] + c * weight[2] + 128) >> 8;
+            a = clampByte(luma + (((a - luma) * saturation) >> 8));
+            b = clampByte(luma + (((b - luma) * saturation) >> 8));
+            c = clampByte(luma + (((c - luma) * saturation) >> 8));
         }
-        // Luminanza BT.709: la posizione di rosso e blu cambia, ma i pesi seguono il canale giusto (vedi lumaWeight).
-        const int luma = (a * weight[0] + b * weight[1] + c * weight[2] + 128) >> 8;
-        px[0] = clampByte(luma + (((a - luma) * saturation) >> 8));
-        px[1] = clampByte(luma + (((b - luma) * saturation) >> 8));
-        px[2] = clampByte(luma + (((c - luma) * saturation) >> 8));
+        if (cube != nullptr)
+            applyCube(a, b, c);
+        px[0] = static_cast<std::uint8_t>(a);
+        px[1] = static_cast<std::uint8_t>(b);
+        px[2] = static_cast<std::uint8_t>(c);
     }
 
 private:
+    // La LUT .cube su un pixel (valori 0..255 nella posizione del byte): trilineare, mescolata con l'originale per l'intensità.
+    void applyCube(int& a, int& b, int& c) const;
+
     std::array<int, 3> weight{54, 183, 19};  // somma 256
+    std::array<int, 3> colorOf{0, 1, 2};     // per ogni posizione del byte: 0 rosso, 1 verde, 2 blu
     static std::uint8_t clampByte(int v) { return static_cast<std::uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v)); }
 };
 

@@ -44,7 +44,11 @@ cbuffer Color : register(b2)
     float4 lift;
     float4 gainV;
     float4 gammaE;
+    float4 lutA;    // x = intensità della LUT .cube (0 = niente), y = lati del cubo
+    float4 lutMin;  // rgb = DOMAIN_MIN
+    float4 lutInv;  // rgb = 1 / (DOMAIN_MAX - DOMAIN_MIN)
 };
+Texture3D<float4> lutTex : register(t4);  // il cubo della LUT: x = rosso, y = verde, z = blu
 Texture2D<float4> layerTex : register(t3);
 Texture2D<float4> fromTex : register(t2);  // transizioni: il fotogramma che finisce (layerTex è quello che inizia)
 SamplerState linearSampler : register(s0);
@@ -56,7 +60,16 @@ float3 srgbToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055
 float3 linearToSrgb(float3 c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055; }
 
 // Come ColorLut sulla CPU: esposizione e bilanciamento del bianco sulla luce lineare, contrasto attorno al grigio medio,
-// luci e ombre, lift, gain e gamma, saturazione sulla luminanza BT.709.
+// luci e ombre, lift, gain e gamma, saturazione sulla luminanza BT.709, infine la LUT .cube.
+// La LUT .cube (trilineare, come CubeLut::sample sulla CPU), mescolata con l'originale per l'intensità.
+float3 applyLut(float3 c)
+{
+    float n = lutA.y;
+    float3 u = saturate((c - lutMin.rgb) * lutInv.rgb);
+    float3 mapped = lutTex.SampleLevel(linearSampler, (u * (n - 1.0) + 0.5) / n, 0).rgb;
+    return saturate(lerp(c, saturate(mapped), lutA.x));
+}
+
 float3 correctColor(float3 c)
 {
     c = srgbToLinear(saturate(c)) * gains.rgb;
@@ -67,7 +80,10 @@ float3 correctColor(float3 c)
     c = saturate(c * gainV.rgb);
     c = pow(c, gammaE.rgb);
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
-    return saturate(luma + (c - luma) * grade.x);
+    c = saturate(luma + (c - luma) * grade.x);
+    if (lutA.x > 0.0)
+        c = applyLut(c);
+    return c;
 }
 
 float4 psLayer(VSOut i) : SV_Target
@@ -261,7 +277,7 @@ bool GpuFrameConverter::Impl::ensureLayerResources()
     bufferDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &layerParams)))
         return false;
-    bufferDesc.ByteWidth = 5 * 16;  // la correzione colore (b2)
+    bufferDesc.ByteWidth = 8 * 16;  // la correzione colore (b2)
     if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, &colorParams)))
         return false;
     // Colore del livello sopra quello che c'è, con la copertura come alfa; l'alfa del fotogramma non cambia.
@@ -513,16 +529,68 @@ bool GpuFrameConverter::Impl::drawLayerView(ID3D11ShaderResourceView* view, int 
     context->UpdateSubresource(layerParams.Get(), 0, nullptr, values, 0, 0);
     // La correzione colore del pezzo: sempre scritta (anche neutra), così il livello non usa i valori di quello prima.
     const ColorGains cg = colorGains(t);
-    const float color[20] = {static_cast<float>(cg.red), static_cast<float>(cg.green), static_cast<float>(cg.blue),
+    // La LUT .cube (se ce n'è una che si legge): il cubo sulla GPU e i suoi parametri.
+    std::shared_ptr<const CubeLut> cube;
+    if (!t.lutFile.empty() && t.lutIntensity > 0.0)
+        cube = cachedCubeLut(t.lutFile);
+    ID3D11ShaderResourceView* lutSrv = cube ? ensureLutTexture(cube) : nullptr;
+    const float lutIntensity = lutSrv != nullptr ? static_cast<float>(t.lutIntensity) : 0.0f;
+    const CubeLut empty{};
+    const CubeLut& lut = cube ? *cube : empty;
+    const auto domainInverse = [&](std::size_t c) { return lutSrv != nullptr ? 1.0f / (lut.domainMax[c] - lut.domainMin[c]) : 1.0f; };
+    const float color[32] = {static_cast<float>(cg.red), static_cast<float>(cg.green), static_cast<float>(cg.blue),
                              static_cast<float>(cg.contrast), static_cast<float>(cg.saturation), static_cast<float>(cg.shadows),
                              static_cast<float>(cg.highlights), t.hasColorCorrection() ? 1.0f : 0.0f,
                              static_cast<float>(cg.lift[0]), static_cast<float>(cg.lift[1]), static_cast<float>(cg.lift[2]), 0.0f,
                              static_cast<float>(cg.gain[0]), static_cast<float>(cg.gain[1]), static_cast<float>(cg.gain[2]), 0.0f,
-                             static_cast<float>(cg.gammaExp[0]), static_cast<float>(cg.gammaExp[1]), static_cast<float>(cg.gammaExp[2]), 0.0f};
+                             static_cast<float>(cg.gammaExp[0]), static_cast<float>(cg.gammaExp[1]), static_cast<float>(cg.gammaExp[2]), 0.0f,
+                             lutIntensity, static_cast<float>(lut.size), 0.0f, 0.0f,
+                             lut.domainMin[0], lut.domainMin[1], lut.domainMin[2], 0.0f,
+                             domainInverse(0), domainInverse(1), domainInverse(2), 0.0f};
     context->UpdateSubresource(colorParams.Get(), 0, nullptr, color, 0, 0);
-    ID3D11ShaderResourceView* views[4] = {nullptr, nullptr, nullptr, view};
-    pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 4, layerBlend.Get());
+    ID3D11ShaderResourceView* views[5] = {nullptr, nullptr, nullptr, view, lutSrv};
+    pass(rgbTarget.Get(), box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, psLayer.Get(), views, 5, layerBlend.Get());
     return true;
+}
+
+ID3D11ShaderResourceView* GpuFrameConverter::Impl::ensureLutTexture(const std::shared_ptr<const CubeLut>& cube)
+{
+    if (lutSource == cube)
+        return lutView.Get();
+    lutSource.reset();
+    lutTexture.Reset();
+    lutView.Reset();
+    const int n = cube->size;
+    const std::size_t points = static_cast<std::size_t>(n) * n * n;
+    if (n < 2 || cube->data.size() < points * 3)
+        return nullptr;
+    // RGBA in mezza precisione (si filtra anche sulle GPU più semplici): x = rosso, y = verde, z = blu.
+    std::vector<std::uint16_t> texels(points * 4);
+    for (std::size_t i = 0; i < points; ++i) {
+        texels[i * 4 + 0] = floatToHalfBits(cube->data[i * 3 + 0]);
+        texels[i * 4 + 1] = floatToHalfBits(cube->data[i * 3 + 1]);
+        texels[i * 4 + 2] = floatToHalfBits(cube->data[i * 3 + 2]);
+        texels[i * 4 + 3] = floatToHalfBits(1.0f);
+    }
+    D3D11_TEXTURE3D_DESC desc{};
+    desc.Width = static_cast<UINT>(n);
+    desc.Height = static_cast<UINT>(n);
+    desc.Depth = static_cast<UINT>(n);
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA init{};
+    init.pSysMem = texels.data();
+    init.SysMemPitch = static_cast<UINT>(n) * 8;
+    init.SysMemSlicePitch = static_cast<UINT>(n) * static_cast<UINT>(n) * 8;
+    if (FAILED(device->CreateTexture3D(&desc, &init, &lutTexture)) || FAILED(device->CreateShaderResourceView(lutTexture.Get(), nullptr, &lutView))) {
+        lutTexture.Reset();
+        lutView.Reset();
+        return nullptr;
+    }
+    lutSource = cube;
+    return lutView.Get();
 }
 
 bool GpuFrameConverter::supportsTransition(const std::string& transitionId)

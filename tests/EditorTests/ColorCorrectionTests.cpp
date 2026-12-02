@@ -5,6 +5,9 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 using namespace editor::core;
@@ -20,7 +23,80 @@ std::array<int, 3> corrected(std::array<int, 3> bgr, const Transform& t, PixelOr
     return {px[0], px[1], px[2]};
 }
 
+// Scrive in una cartella di prova una LUT .cube di 9 lati: `kind` 0 = negativo (1 - x), 1 = rosso e blu scambiati.
+std::string writeCube(const std::string& name, int kind)
+{
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "editorvideo-cc-test";
+    std::filesystem::create_directories(dir);
+    const std::string path = (dir / name).string();
+    std::ofstream out(path, std::ios::binary);
+    const int n = 9;
+    out << "LUT_3D_SIZE " << n << "\n";
+    for (int b = 0; b < n; ++b)
+        for (int g = 0; g < n; ++g)
+            for (int r = 0; r < n; ++r) {
+                const double rf = r / double(n - 1), gf = g / double(n - 1), bf = b / double(n - 1);
+                if (kind == 0)
+                    out << 1 - rf << ' ' << 1 - gf << ' ' << 1 - bf << '\n';
+                else
+                    out << bf << ' ' << gf << ' ' << rf << '\n';
+            }
+    return path;
+}
+
 }  // namespace
+
+TEST(ColorCorrection, CubeLutIsAppliedWithIntensity)
+{
+    Transform t;
+    t.lutFile = writeCube("negativo.cube", 0);
+    EXPECT_TRUE(t.hasColorCorrection());
+    const auto full = corrected({10, 120, 250}, t);
+    EXPECT_NEAR(full[0], 245, 1);
+    EXPECT_NEAR(full[1], 135, 1);
+    EXPECT_NEAR(full[2], 5, 1);
+    t.lutIntensity = 0.5;  // a metà fra l'originale e il negativo
+    const auto half = corrected({10, 120, 250}, t);
+    EXPECT_NEAR(half[0], 128, 2);
+    EXPECT_NEAR(half[2], 128, 2);
+    t.lutIntensity = 0.0;  // niente: i pixel restano come sono
+    EXPECT_EQ(corrected({10, 120, 250}, t), (std::array<int, 3>{10, 120, 250}));
+    EXPECT_FALSE(ColorLut(t, PixelOrder::Bgra).active);
+}
+
+TEST(ColorCorrection, CubeLutFollowsChannelOrder)
+{
+    Transform t;
+    t.lutFile = writeCube("scambio.cube", 1);  // il rosso e il blu si scambiano
+    // Colore (rosso 250, verde 120, blu 10): dopo la LUT rosso 10, blu 250, in qualunque ordine dei byte.
+    const auto bgra = corrected({10, 120, 250}, t, PixelOrder::Bgra);  // B, G, R
+    EXPECT_NEAR(bgra[0], 250, 1);
+    EXPECT_NEAR(bgra[2], 10, 1);
+    const auto rgba = corrected({250, 120, 10}, t, PixelOrder::Rgba);  // R, G, B
+    EXPECT_NEAR(rgba[0], 10, 1);
+    EXPECT_NEAR(rgba[2], 250, 1);
+}
+
+TEST(ColorCorrection, MissingOrBrokenLutDoesNothing)
+{
+    Transform t;
+    t.lutFile = (std::filesystem::temp_directory_path() / "editorvideo-cc-test" / "non-esiste.cube").string();
+    EXPECT_EQ(corrected({10, 120, 250}, t), (std::array<int, 3>{10, 120, 250}));
+    // Con un'altra correzione, quella resta e la LUT che manca non la disturba.
+    t.contrast = -1.0;
+    EXPECT_EQ(corrected({10, 120, 250}, t), (std::array<int, 3>{128, 128, 128}));
+}
+
+TEST(ColorCorrection, CubeLutComesAfterTheOtherCorrections)
+{
+    Transform t;
+    t.lutFile = writeCube("negativo2.cube", 0);
+    t.contrast = -1.0;  // tutto grigio medio (128), poi il negativo (127)
+    const auto px = corrected({10, 200, 90}, t);
+    EXPECT_NEAR(px[0], 127, 1);
+    EXPECT_EQ(px[0], px[1]);
+    EXPECT_EQ(px[1], px[2]);
+}
 
 TEST(ColorCorrection, NeutralLeavesPixelsAlone)
 {

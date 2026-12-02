@@ -208,8 +208,8 @@ void GpuFrameConverter::Impl::pass(ID3D11RenderTargetView* target, int vx, int v
     context->PSSetShaderResources(0, viewCount, views);
     context->Draw(3, 0);
     // Si sciolgono i legami: la stessa texture può essere subito dopo scritta e letta.
-    ID3D11ShaderResourceView* none[4] = {nullptr, nullptr, nullptr, nullptr};
-    context->PSSetShaderResources(0, 4, none);
+    ID3D11ShaderResourceView* none[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    context->PSSetShaderResources(0, 5, none);
     ID3D11RenderTargetView* noTarget = nullptr;
     context->OMSetRenderTargets(1, &noTarget, nullptr);
     context->OMSetBlendState(nullptr, nullptr, 0xffffffff);

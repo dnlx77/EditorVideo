@@ -240,6 +240,8 @@ TEST(TransformFile, SavesAndReloadsAndOldFilesStayOldVersion)
     t.lift = {0.2, -0.3, 0.1};
     t.gamma = {0.0, 0.0, -0.25};
     t.gain = {-0.5, 0.4, 0.75};
+    t.lutFile = "C:/lut/Caldo \xC3\xA8 bello.cube";  // con spazi e lettere accentate (UTF-8)
+    t.lutIntensity = 0.6;
     project.setTransform({id}, t);
     const std::string json = projectToJson("C:/prova/montaggio.evproj", project, view);
     EXPECT_EQ(parseJson(json)["versione"].asInteger(), kProjectFormatVersion);
@@ -353,6 +355,28 @@ TEST(Transform, WheelsAndTonesAreLimited)
     Transform two;
     two.shadows = -0.2;
     EXPECT_TRUE(two.hasColorCorrection());
+}
+
+TEST(Transform, LutIntensityIsLimitedAndDescribed)
+{
+    Transform t;
+    t.lutIntensity = 7.0;
+    EXPECT_DOUBLE_EQ(normalized(t).lutIntensity, 1.0);
+    t.lutIntensity = -1.0;
+    EXPECT_DOUBLE_EQ(normalized(t).lutIntensity, 0.0);
+    t.lutIntensity = std::nan("");
+    EXPECT_DOUBLE_EQ(normalized(t).lutIntensity, 1.0);
+    // Senza file la LUT non c'è: niente correzione (anche se l'intensità non è quella di base).
+    t.lutIntensity = 0.5;
+    EXPECT_FALSE(t.hasColorCorrection());
+    t.lutFile = "D:\\look\\Film.cube";
+    EXPECT_TRUE(t.hasColorCorrection());
+    EXPECT_FALSE(t.movesPicture());
+    const std::vector<std::string> expected = {"LUT Film.cube 50%"};
+    EXPECT_EQ(describeTransform(t), expected);
+    Transform other = t;
+    other.lutFile = "/home/look/Film.cube";
+    EXPECT_EQ(describeTransform(other), expected);
 }
 
 TEST(Transform, DescribeListsTonesAndWheels)

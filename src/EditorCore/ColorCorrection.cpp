@@ -52,11 +52,22 @@ ColorGains colorGains(const Transform& input)
 
 ColorLut::ColorLut(const Transform& t, PixelOrder order)
 {
-    active = normalized(t).hasColorCorrection();
+    const Transform n = normalized(t);
+    colorOf = order == PixelOrder::Bgra ? std::array<int, 3>{2, 1, 0} : std::array<int, 3>{0, 1, 2};
+    // La LUT: solo se c'è un file che si legge e vale qualcosa; il resto della correzione si decide senza.
+    if (!n.lutFile.empty() && n.lutIntensity > 0.0) {
+        cube = cachedCubeLut(n.lutFile);
+        cubeIntensity = static_cast<int>(std::lround(n.lutIntensity * 256.0));
+        if (cubeIntensity <= 0)
+            cube = nullptr;
+    }
+    Transform grade = n;
+    grade.lutFile.clear();
+    active = grade.hasColorCorrection() || cube != nullptr;
     for (int c = 0; c < 3; ++c)
         for (int v = 0; v < 256; ++v)
             table[c][v] = static_cast<std::uint8_t>(v);
-    if (!active)
+    if (!grade.hasColorCorrection())
         return;
     const ColorGains g = colorGains(t);
     // Il guadagno di ogni posizione del byte: con BGRA la 0 è il blu, con RGBA il rosso.
@@ -79,6 +90,26 @@ ColorLut::ColorLut(const Transform& t, PixelOrder order)
     // Pesi BT.709 (0.2126, 0.7152, 0.0722) sul rosso, verde e blu, secondo la posizione nel pixel; somma 256.
     const int red = 54, green = 183, blue = 19;
     weight = order == PixelOrder::Bgra ? std::array<int, 3>{blue, green, red} : std::array<int, 3>{red, green, blue};
+}
+
+void ColorLut::applyCube(int& a, int& b, int& c) const
+{
+    const int value[3] = {a, b, c};
+    float in[3];
+    for (int i = 0; i < 3; ++i)
+        in[colorOf[static_cast<std::size_t>(i)]] = static_cast<float>(value[i]) * (1.0f / 255.0f);
+    float out[3];
+    cube->sample(in, out);
+    const float k = static_cast<float>(cubeIntensity) * (1.0f / 256.0f);
+    int result[3];
+    for (int i = 0; i < 3; ++i) {
+        const int color = colorOf[static_cast<std::size_t>(i)];
+        const float mixed = in[color] + (std::clamp(out[color], 0.0f, 1.0f) - in[color]) * k;
+        result[i] = static_cast<int>(std::lround(std::clamp(mixed, 0.0f, 1.0f) * 255.0f));
+    }
+    a = result[0];
+    b = result[1];
+    c = result[2];
 }
 
 void applyColorCorrection(std::uint8_t* pixels, int stride, int width, int height, PixelOrder order, const Transform& t)

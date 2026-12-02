@@ -57,6 +57,9 @@ struct Transform
     ColorWheel lift;
     ColorWheel gamma;
     ColorWheel gain;
+    // Una LUT .cube (percorso in UTF-8; vuoto = nessuna) e quanto vale (0 = niente, 1 = tutta): si applica dopo le altre correzioni.
+    std::string lutFile;
+    double lutIntensity = 1.0;  // 0..1
 
     bool operator==(const Transform&) const = default;
 

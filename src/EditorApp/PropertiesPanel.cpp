@@ -1,6 +1,8 @@
 #include "EditorApp/PropertiesPanel.h"
 #include "EditorApp/AnimColors.h"
 #include "EditorApp/ColorWheelWidget.h"
+#include "EditorCore/CubeLut.h"
+#include "EditorCore/PathUtil.h"
 #include "EditorApp/TextEditorPanel.h"
 #include "EditorCore/Speed.h"
 
@@ -8,12 +10,14 @@
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QFormLayout>
 #include <QtWidgets/QFrame>
 #include <QtWidgets/QGroupBox>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QSlider>
@@ -110,6 +114,35 @@ void PropertiesPanel::edited(const std::string& field, std::function<void(core::
     if (updating_ || !onTransformEdit)
         return;
     onTransformEdit(edit, field);
+}
+
+void PropertiesPanel::chooseLut()
+{
+    if (updating_)
+        return;
+    std::string path;
+    if (pickLutFile) {
+        path = pickLutFile();
+    } else {
+        const QString start = shown_.lutFile.empty() ? QString() : QString::fromStdString(core::utf8FromPath(core::pathFromUtf8(shown_.lutFile).parent_path()));
+        path = QFileDialog::getOpenFileName(this, QStringLiteral("Scegli una LUT"), start,
+                                            QStringLiteral("LUT cube (*.cube);;Tutti i file (*)"))
+                   .toStdString();
+    }
+    if (path.empty())
+        return;
+    std::string error;
+    if (!core::cachedCubeLut(path, &error)) {
+        QMessageBox::warning(this, QStringLiteral("LUT non valida"),
+                             QStringLiteral("Il file «%1» non è una LUT .cube valida:\n%2")
+                                 .arg(QString::fromStdString(core::fileNameOf(path)), QString::fromStdString(error)));
+        return;
+    }
+    edited("lut", [path](core::Transform& t) {
+        t.lutFile = path;
+        if (t.lutIntensity <= 0.0)
+            t.lutIntensity = 1.0;  // con 0% non si vedrebbe niente
+    });
 }
 
 void PropertiesPanel::animate(core::AnimGroup group, AnimAction action)
@@ -484,6 +517,8 @@ QWidget* PropertiesPanel::buildTransformPage()
             t.exposure = t.contrast = t.saturation = t.temperature = t.tint = 0.0;
             t.shadows = t.highlights = 0.0;
             t.lift = t.gamma = t.gain = core::ColorWheel{};
+            t.lutFile.clear();
+            t.lutIntensity = 1.0;
         });
         // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
         colorSection_ = root->itemAt(root->count() - 1)->widget();
@@ -556,6 +591,34 @@ QWidget* PropertiesPanel::buildTransformPage()
         wheel(gamma_, QStringLiteral("Mezzitoni"), QStringLiteral("Gamma: la tinta e il livello dei toni di mezzo"), "gamma", &core::Transform::gamma);
         wheel(gain_, QStringLiteral("Luci"), QStringLiteral("Gain: la tinta e il livello delle parti chiare"), "gain", &core::Transform::gain);
         v->addLayout(wheels);
+
+        // La LUT .cube: un file di colori (look pronti, di solito scaricati) con la sua intensità.
+        auto* lutLine = new QHBoxLayout;
+        lutLine->setSpacing(4);
+        auto* lutCaption = new QLabel(QStringLiteral("LUT"));
+        lutCaption->setFixedWidth(70);
+        lutLine->addWidget(lutCaption);
+        lutButton_ = new QPushButton(QStringLiteral("Scegli…"));
+        lutButton_->setObjectName(QStringLiteral("lutScegli"));
+        lutButton_->setFixedHeight(20);
+        lutButton_->setToolTip(QStringLiteral("Sceglie un file .cube (LUT) da applicare dopo le altre correzioni"));
+        lutLine->addWidget(lutButton_, 1);
+        lutRemove_ = new QToolButton;
+        lutRemove_->setText(QStringLiteral("✕"));
+        lutRemove_->setObjectName(QStringLiteral("lutTogli"));
+        lutRemove_->setAutoRaise(true);
+        lutRemove_->setFixedSize(18, 18);
+        lutRemove_->setToolTip(QStringLiteral("Toglie la LUT"));
+        lutRemove_->setEnabled(false);
+        lutLine->addWidget(lutRemove_);
+        v->addLayout(lutLine);
+        lutIntensity_ = addRow(v, QStringLiteral("Intensità"), 0.0, 100.0, 1.0, 0, QStringLiteral(" %"), 0, 100, 1.0, "lutIntensita");
+        lutIntensity_.spin->setToolTip(QStringLiteral("Quanto vale la LUT: 0% niente, 100% tutta"));
+        connect(lutButton_, &QPushButton::clicked, this, [this] { chooseLut(); });
+        connect(lutRemove_, &QToolButton::clicked, this, [this] { edited("lut", [](core::Transform& t) { t.lutFile.clear(); }); });
+        connect(lutIntensity_.spin, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+            edited("lutIntensita", [value](core::Transform& t) { t.lutIntensity = value / 100.0; });
+        });
     }
 
     root->addStretch(1);
@@ -810,6 +873,21 @@ void PropertiesPanel::updateTransformControls(const core::Transform& t, int coun
     setWheel(lift_, t.lift);
     setWheel(gamma_, t.gamma);
     setWheel(gain_, t.gain);
+    set(lutIntensity_, t.lutIntensity * 100.0);
+    {
+        // Il nome della LUT sul pulsante (con un avviso se il file non si legge) e il pulsante per toglierla.
+        QString text = QStringLiteral("Scegli…");
+        QString tip = QStringLiteral("Sceglie un file .cube (LUT) da applicare dopo le altre correzioni");
+        if (!t.lutFile.empty()) {
+            std::string error;
+            const bool readable = core::cachedCubeLut(t.lutFile, &error) != nullptr;
+            text = QString::fromStdString(core::fileNameOf(t.lutFile)) + (readable ? QString() : QStringLiteral("  ⚠"));
+            tip = QString::fromStdString(t.lutFile) + (readable ? QString() : QStringLiteral("\n") + QString::fromStdString(error));
+        }
+        lutButton_->setText(text);
+        lutButton_->setToolTip(tip);
+        lutRemove_->setEnabled(!t.lutFile.empty());
+    }
     {
         const QSignalBlocker a(flipH_);
         const QSignalBlocker b(flipV_);
