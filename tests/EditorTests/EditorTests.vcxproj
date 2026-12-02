@@ -41,6 +41,7 @@
     <ClCompile Include="MixExportTests.cpp" />
     <ClCompile Include="AudioTracksTests.cpp" />
     <ClCompile Include="TextTracksTests.cpp" />
+    <ClCompile Include="ColorCorrectionTests.cpp" />
     <ClCompile Include="TransformTests.cpp" />
     <ClCompile Include="AnimationTests.cpp" />
     <ClCompile Include="BandedSwsTests.cpp" />

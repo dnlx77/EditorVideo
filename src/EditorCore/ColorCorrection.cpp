@@ -1,0 +1,89 @@
+#include "EditorCore/ColorCorrection.h"
+
+#include "EditorCore/ParallelFor.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace editor::core {
+
+namespace {
+
+double srgbToLinear(double v)
+{
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+}
+
+double linearToSrgb(double v)
+{
+    v = std::clamp(v, 0.0, 1.0);
+    return v <= 0.0031308 ? v * 12.92 : 1.055 * std::pow(v, 1.0 / 2.4) - 0.055;
+}
+
+}  // namespace
+
+ColorGains colorGains(const Transform& input)
+{
+    const Transform t = normalized(input);
+    ColorGains g;
+    const double exposure = std::pow(2.0, t.exposure);
+    // Temperatura: positiva = più calda (più rosso, meno blu). Tinta: positiva = verso il magenta (meno verde).
+    g.red = exposure * std::pow(2.0, 0.4 * t.temperature);
+    g.blue = exposure * std::pow(2.0, -0.4 * t.temperature);
+    g.green = exposure * std::pow(2.0, -0.3 * t.tint);
+    // Contrasto: -1 = tutto grigio medio, 0 = com'è, +1 = quattro volte.
+    g.contrast = t.contrast < 0.0 ? 1.0 + t.contrast : 1.0 + 3.0 * t.contrast;
+    g.saturation = 1.0 + t.saturation;
+    return g;
+}
+
+ColorLut::ColorLut(const Transform& t, PixelOrder order)
+{
+    active = normalized(t).hasColorCorrection();
+    for (int c = 0; c < 3; ++c)
+        for (int v = 0; v < 256; ++v)
+            table[c][v] = static_cast<std::uint8_t>(v);
+    if (!active)
+        return;
+    const ColorGains g = colorGains(t);
+    // Il guadagno di ogni posizione del byte: con BGRA la 0 è il blu, con RGBA il rosso.
+    const double gain[3] = {order == PixelOrder::Bgra ? g.blue : g.red, g.green, order == PixelOrder::Bgra ? g.red : g.blue};
+    for (int c = 0; c < 3; ++c) {
+        for (int v = 0; v < 256; ++v) {
+            double y = linearToSrgb(srgbToLinear(v / 255.0) * gain[c]);
+            y = std::clamp(0.5 + (y - 0.5) * g.contrast, 0.0, 1.0);
+            table[c][v] = static_cast<std::uint8_t>(std::lround(y * 255.0));
+        }
+    }
+    saturation = static_cast<int>(std::lround(g.saturation * 256.0));
+    // Pesi BT.709 (0.2126, 0.7152, 0.0722) sul rosso, verde e blu, secondo la posizione nel pixel; somma 256.
+    const int red = 54, green = 183, blue = 19;
+    weight = order == PixelOrder::Bgra ? std::array<int, 3>{blue, green, red} : std::array<int, 3>{red, green, blue};
+}
+
+void applyColorCorrection(std::uint8_t* pixels, int stride, int width, int height, PixelOrder order, const Transform& t)
+{
+    if (pixels == nullptr || width <= 0 || height <= 0)
+        return;
+    const ColorLut lut(t, order);
+    if (!lut.active)
+        return;
+    const auto rows = [&](int start, int end) {
+        for (int y = start; y < end; ++y) {
+            std::uint8_t* px = pixels + static_cast<std::ptrdiff_t>(y) * stride;
+            for (int x = 0; x < width; ++x, px += 4)
+                lut.apply(px);
+        }
+    };
+    if (static_cast<std::int64_t>(width) * height < 100000) {
+        rows(0, height);
+        return;
+    }
+    constexpr int kBlock = 16;
+    parallelFor((height + kBlock - 1) / kBlock, [&](int block) {
+        const int start = block * kBlock;
+        rows(start, std::min(start + kBlock, height));
+    });
+}
+
+}  // namespace editor::core

@@ -4,6 +4,7 @@
 #include "EditorApp/TransportBar.h"
 #include "EditorApp/UiText.h"
 #include "EditorCore/AudioDecoder.h"
+#include "EditorCore/ColorCorrection.h"
 #include "EditorCore/MediaProbe.h"
 #include "EditorCore/Playback.h"
 #include "EditorCore/StillImage.h"
@@ -170,7 +171,13 @@ public:
         visible.addRect(QRectF(QPointF(g.sourceLeft, g.sourceTop), QPointF(g.sourceRight, g.sourceBottom)));
         painter.setClipPath(visible, Qt::IntersectClip);
         painter.setOpacity(g.opacity);
-        const QImage image(frame.pixels.data(), frame.width, frame.height, frame.stride, QImage::Format_RGB32);
+        QImage image(frame.pixels.data(), frame.width, frame.height, frame.stride, QImage::Format_RGB32);
+        if (transform.hasColorCorrection()) {
+            // Correzione colore su una copia (il fotogramma originale è condiviso con la cache e con gli altri monitor).
+            image = image.copy();
+            core::applyColorCorrection(image.bits(), static_cast<int>(image.bytesPerLine()), image.width(), image.height(),
+                                       core::PixelOrder::Bgra, transform);
+        }
         painter.drawImage(QRectF(0, 0, frame.width, frame.height), image);
         painter.restore();
     }

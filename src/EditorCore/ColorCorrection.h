@@ -1,0 +1,71 @@
+#pragma once
+
+#include "EditorCore/Transform.h"
+
+#include <array>
+#include <cstdint>
+
+namespace editor::core {
+
+// Ordine dei canali nei pixel a 4 byte: BGRA (fotogrammi dell'anteprima, QImage::Format_RGB32) o RGBA (la composizione
+// per l'esportazione). Il quarto byte non si tocca.
+enum class PixelOrder
+{
+    Bgra,
+    Rgba
+};
+
+// I numeri della correzione colore di una Transform, uguali per la versione CPU (questo file) e per lo shader della GPU, che
+// deve dare lo stesso risultato. Sono pochi e non dipendono dal fotogramma.
+struct ColorGains
+{
+    // Moltiplicatori della luce lineare per canale (esposizione 2^EV per il bilanciamento del bianco: temperatura e tinta).
+    double red = 1.0;
+    double green = 1.0;
+    double blue = 1.0;
+    double contrast = 1.0;    // fattore attorno al grigio medio (0.5, nello spazio dei valori dello schermo)
+    double saturation = 1.0;  // 0 = bianco e nero, 1 = com'è, 2 = doppio
+};
+// Dai valori di `t` (normalizzati): vedi i commenti di Transform per il significato e i limiti.
+ColorGains colorGains(const Transform& t);
+
+// La correzione precalcolata per pixel a 8 bit: una tabella da 256 valori per canale (esposizione, bilanciamento del bianco
+// e contrasto: si fanno sulla luce lineare e poi di nuovo nello spazio dello schermo, sRGB) e la saturazione sulla
+// luminanza BT.709. Le tabelle sono indicizzate per posizione del byte nel pixel (0, 1, 2), quindi vale per BGRA e RGBA.
+struct ColorLut
+{
+    std::array<std::array<std::uint8_t, 256>, 3> table{};
+    int saturation = 256;  // 256 = invariata
+    bool active = false;   // false: niente da fare (tutte le correzioni neutre)
+
+    ColorLut() = default;
+    ColorLut(const Transform& t, PixelOrder order);
+
+    // Corregge un pixel (3 byte).
+    void apply(std::uint8_t* px) const
+    {
+        const int a = table[0][px[0]];
+        const int b = table[1][px[1]];
+        const int c = table[2][px[2]];
+        if (saturation == 256) {
+            px[0] = static_cast<std::uint8_t>(a);
+            px[1] = static_cast<std::uint8_t>(b);
+            px[2] = static_cast<std::uint8_t>(c);
+            return;
+        }
+        // Luminanza BT.709: la posizione di rosso e blu cambia, ma i pesi seguono il canale giusto (vedi lumaWeight).
+        const int luma = (a * weight[0] + b * weight[1] + c * weight[2] + 128) >> 8;
+        px[0] = clampByte(luma + (((a - luma) * saturation) >> 8));
+        px[1] = clampByte(luma + (((b - luma) * saturation) >> 8));
+        px[2] = clampByte(luma + (((c - luma) * saturation) >> 8));
+    }
+
+private:
+    std::array<int, 3> weight{54, 183, 19};  // somma 256
+    static std::uint8_t clampByte(int v) { return static_cast<std::uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v)); }
+};
+
+// Corregge `image` (BGRA o RGBA, w x h, `stride` byte per riga) sul posto. Non fa niente senza correzione.
+void applyColorCorrection(std::uint8_t* pixels, int stride, int width, int height, PixelOrder order, const Transform& t);
+
+}  // namespace editor::core

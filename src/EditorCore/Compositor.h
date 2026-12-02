@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EditorCore/ColorCorrection.h"
 #include "EditorCore/Transform.h"
 
 #include <cstdint>
@@ -25,7 +26,10 @@ struct BgraImage
 //   ruotando; con spostamenti interi e senza rotazione i bordi cadono sui pixel e restano netti.
 // `source` può avere una misura diversa da quella del file originale (es. un proxy): conta solo la sua forma.
 // Immagini nulle o senza misura: non fa niente.
+// Se `transform` ha una correzione colore (esposizione, contrasto, ...) si applica ai pixel del pezzo prima di fonderli.
+// `order` dice come sono i canali di canvas e source (stessi per tutti e due): BGRA di solito, RGBA per la composizione
+// dell'esportazione; conta solo per la correzione colore (temperatura e tinta distinguono rosso e blu).
 void compositeLayer(std::uint8_t* canvas, int canvasStride, int canvasWidth, int canvasHeight, const BgraImage& source,
-                    const Transform& transform);
+                    const Transform& transform, PixelOrder order = PixelOrder::Bgra);
 
 }  // namespace editor::core

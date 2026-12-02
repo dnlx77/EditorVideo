@@ -47,6 +47,7 @@
     <ClInclude Include="Transform.h" />
     <ClInclude Include="Animation.h" />
     <ClInclude Include="TransformManip.h" />
+    <ClInclude Include="ColorCorrection.h" />
     <ClInclude Include="Compositor.h" />
     <ClInclude Include="BandedSws.h" />
     <ClInclude Include="ParallelFor.h" />
@@ -108,6 +109,7 @@
     <ClCompile Include="Transform.cpp" />
     <ClCompile Include="Animation.cpp" />
     <ClCompile Include="TransformManip.cpp" />
+    <ClCompile Include="ColorCorrection.cpp" />
     <ClCompile Include="Compositor.cpp" />
     <ClCompile Include="FrameCompositor.cpp" />
     <ClCompile Include="GpuColor.cpp" />

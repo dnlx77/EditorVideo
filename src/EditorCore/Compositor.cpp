@@ -51,7 +51,7 @@ float clamp01(float v)
 }  // namespace
 
 void compositeLayer(std::uint8_t* canvas, int canvasStride, int canvasWidth, int canvasHeight, const BgraImage& source,
-                    const Transform& transform)
+                    const Transform& transform, PixelOrder order)
 {
     if (canvas == nullptr || source.data == nullptr || canvasWidth <= 0 || canvasHeight <= 0 || source.width <= 0 ||
         source.height <= 0)
@@ -74,6 +74,20 @@ void compositeLayer(std::uint8_t* canvas, int canvasStride, int canvasWidth, int
             image = {reduced.data(), w * 4, w, h};
             g = computeGeometry(t, w, h, canvasWidth, canvasHeight);
         }
+    }
+
+    // Correzione colore sul pezzo (già ridotto, se lo è): su una copia, l'originale non si tocca.
+    std::vector<std::uint8_t> corrected;
+    if (t.hasColorCorrection()) {
+        if (reduced.empty()) {
+            corrected.resize(static_cast<std::size_t>(image.width) * image.height * 4);
+            for (int y = 0; y < image.height; ++y)
+                std::copy_n(image.data + static_cast<std::ptrdiff_t>(y) * image.stride, static_cast<std::size_t>(image.width) * 4,
+                            corrected.data() + static_cast<std::size_t>(y) * image.width * 4);
+            image = {corrected.data(), image.width * 4, image.width, image.height};
+        }
+        std::uint8_t* pixels = reduced.empty() ? corrected.data() : reduced.data();
+        applyColorCorrection(pixels, image.stride, image.width, image.height, order, t);
     }
 
     // L'area dello schermo toccata dal pezzo.
