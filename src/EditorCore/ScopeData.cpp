@@ -31,8 +31,9 @@ VectorscopePoint chroma(int r, int g, int b, const Matrix& m)
     return {(bn - y) / (2.0 * (1.0 - m.kb)), (rn - y) / (2.0 * (1.0 - m.kr))};
 }
 
-// Nessun colore (0) sta sempre nel bin 128, senza incertezze di arrotondamento; -0.5 e +0.5 stanno ai bordi (0 e 255).
-int chromaBin(double c) { return std::clamp(static_cast<int>(std::lround(c * 255.0)) + 128, 0, kVectorscopeSize - 1); }
+// Nessun colore (0) sta sempre nel bin 128; -0.5 e +0.5 stanno ai bordi (0 e 255). Il piccolo margine (1e-4) toglie l'incertezza
+// dei valori esattamente a metà (i primari e secondari puri cadono proprio lì): CPU e GPU scelgono così lo stesso bin.
+int chromaBin(double c) { return std::clamp(static_cast<int>(std::floor(c * 255.0 + 128.5 + 1e-4)), 0, kVectorscopeSize - 1); }
 
 std::uint32_t maxOf(const std::vector<std::uint32_t>& v) { return v.empty() ? 0u : *std::max_element(v.begin(), v.end()); }
 

@@ -36,7 +36,7 @@ struct ScopeData
     std::vector<std::uint32_t> waveform;
     // Parade: lo stesso per ciascun canale (indice 0 = rosso, 1 = verde, 2 = blu, sempre in questo ordine, anche per BGRA).
     std::array<std::vector<std::uint32_t>, 3> parade;
-    // Vettorscopio: vectorscope[cr * 256 + cb] = quanti pixel (Cb e Cr da -0.5..0.5 portati su 0..255, 128 = nessun colore: bin = round(c * 255) + 128).
+    // Vettorscopio: vectorscope[cr * 256 + cb] = quanti pixel (Cb e Cr da -0.5..0.5 portati su 0..255, 128 = nessun colore: bin = floor(c * 255 + 128.5 + 1e-4)).
     std::vector<std::uint32_t> vectorscope;
     // Istogramma: 0 = rosso, 1 = verde, 2 = blu, 3 = luminanza; histogram[canale][livello].
     std::array<std::array<std::uint32_t, kScopeLevels>, 4> histogram{};

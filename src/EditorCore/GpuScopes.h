@@ -8,7 +8,7 @@
 
 namespace editor::core {
 
-// Gli scope del colore calcolati sulla scheda video (compute shader Direct3D 11): stessi numeri di computeScopes (la versione CPU,
+// Gli scope del colore (istogramma, forma d'onda, parade e vettorscopio) calcolati sulla scheda video (compute shader Direct3D 11): stessi numeri di computeScopes (la versione CPU,
 // il riferimento), salvo qualche livello di luminanza che può differire di uno su un pixel (arrotondamento in float invece che in
 // double). Servono a non pesare sulla CPU durante la riproduzione. Solo Windows: altrove create() dà sempre nullptr.
 // Non è thread-safe (usa il contesto immediato del dispositivo, un thread alla volta). `device` deve vivere più a lungo.
@@ -22,7 +22,7 @@ public:
     GpuScopes& operator=(const GpuScopes&) = delete;
 
     // Misura `pixels` (BGRA a 8 bit, `stride` byte per riga; larghezza al massimo 4096): riempie in `out` width, height, bt709,
-    // waveform, parade e histogram. Il vettorscopio resta vuoto (arriva col passo successivo). false se la GPU non ce la fa
+    // waveform, parade, vectorscope e histogram. false se la GPU non ce la fa
     // (allora si usa computeScopes).
     bool compute(const std::uint8_t* pixels, int stride, int width, int height, bool bt709, ScopeData& out);
 

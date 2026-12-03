@@ -15,11 +15,13 @@ namespace {
 
 constexpr int kMaxColumns = 4096;
 constexpr int kHistogramEntries = 4 * kScopeLevels;  // R, G, B, luminanza
+constexpr int kVectorscopeEntries = kVectorscopeSize * kVectorscopeSize;
 
 // Un thread per pixel: legge il pixel e somma 1 nei contatori (somme atomiche). Disposizione di `counts`, in uint:
 //   [0, 1024)                          istogramma: canale * 256 + livello (0 = R, 1 = G, 2 = B, 3 = luminanza)
 //   [1024, 1024 + W*256)               forma d'onda: colonna * 256 + luminanza
 //   [1024 + (1 + c) * W*256, ...)      parade del canale c (0 = R, 1 = G, 2 = B): colonna * 256 + livello
+//   [1024 + 4 * W*256, ... + 65536)    vettorscopio: Cr * 256 + Cb (128 = nessun colore, come ScopeData::vectorscope)
 const char* const kShader = R"hlsl(
 cbuffer Params : register(b0) { uint width; uint height; float kr; float kb; }
 Texture2D<float4> src : register(t0);
@@ -43,6 +45,11 @@ void cs(uint3 id : SV_DispatchThreadID)
     InterlockedAdd(counts[1024 + plane + id.x * 256 + v.x], 1);
     InterlockedAdd(counts[1024 + 2 * plane + id.x * 256 + v.y], 1);
     InterlockedAdd(counts[1024 + 3 * plane + id.x * 256 + v.z], 1);
+    // Vettorscopio: Cb e Cr da -0.5..0.5, bin = floor(c * 255 + 128.5 + 1e-4) (la stessa formula della CPU, margine compreso).
+    float yn = (kr * v.x + kg * v.y + kb * v.z) / 255.0;
+    int cbBin = clamp((int)floor((v.z / 255.0 - yn) / (2.0 * (1.0 - kb)) * 255.0 + 128.5 + 1e-4), 0, 255);
+    int crBin = clamp((int)floor((v.x / 255.0 - yn) / (2.0 * (1.0 - kr)) * 255.0 + 128.5 + 1e-4), 0, 255);
+    InterlockedAdd(counts[1024 + 4 * plane + crBin * 256 + cbBin], 1);
 }
 )hlsl";
 
@@ -109,7 +116,7 @@ struct GpuScopes::Impl
         if (FAILED(device->CreateTexture2D(&td, nullptr, &texture)) || FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, &textureView)))
             return false;
 
-        const UINT entries = static_cast<UINT>(kHistogramEntries + 4 * w * kScopeLevels);
+        const UINT entries = static_cast<UINT>(kHistogramEntries + 4 * w * kScopeLevels + kVectorscopeEntries);
         D3D11_BUFFER_DESC bd{};
         bd.ByteWidth = entries * sizeof(std::uint32_t);
         bd.Usage = D3D11_USAGE_DEFAULT;
@@ -199,6 +206,7 @@ bool GpuScopes::compute(const std::uint8_t* pixels, int stride, int width, int h
     out.waveform.assign(data + kHistogramEntries, data + kHistogramEntries + plane);
     for (std::size_t c = 0; c < 3; ++c)
         out.parade[c].assign(data + kHistogramEntries + plane * (c + 1), data + kHistogramEntries + plane * (c + 2));
+    out.vectorscope.assign(data + kHistogramEntries + plane * 4, data + kHistogramEntries + plane * 4 + kVectorscopeEntries);
     ctx->Unmap(g.staging.Get(), 0);
     return true;
 }

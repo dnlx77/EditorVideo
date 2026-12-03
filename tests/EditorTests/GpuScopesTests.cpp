@@ -70,7 +70,7 @@ std::uint64_t distance(const std::vector<std::uint32_t>& a, const std::vector<st
     return sum;
 }
 
-// Il confronto: R, G, B (istogramma e parade) uguali al conteggio; la luminanza può spostarsi di un livello per qualche pixel
+// Il confronto: R, G, B (istogramma e parade) uguali al conteggio; la luminanza e il croma possono spostarsi di un livello per qualche pixel
 // (arrotondamento in float della GPU), quindi si ammette una piccola differenza (al massimo lo 0,5% dei pixel).
 void expectSame(GpuScopes& gpu, const Image& px, int w, int h, bool bt709, const char* what)
 {
@@ -92,7 +92,9 @@ void expectSame(GpuScopes& gpu, const Image& px, int w, int h, bool bt709, const
     }
     EXPECT_LE(lumaDiff, pixels / 100 * 2 + 2) << what << " istogramma della luminanza";  // (ogni pixel spostato conta 2)
     EXPECT_LE(distance(got.waveform, cpu.waveform), pixels / 100 * 2 + 2) << what << " forma d'onda";
-    EXPECT_TRUE(got.vectorscope.empty()) << what;
+    // Vettorscopio: stessa griglia 256 x 256; qualche punto può cadere nel bin accanto per l'arrotondamento in float.
+    EXPECT_LE(distance(got.vectorscope, cpu.vectorscope), pixels / 100 * 2 + 2) << what << " vettorscopio";
+    EXPECT_EQ(got.vectorscope.size(), cpu.vectorscope.size()) << what;
 }
 
 }  // namespace
@@ -127,4 +129,31 @@ TEST(GpuScopes, RejectsBadInput)
     EXPECT_FALSE(gpu->compute(px.data(), 10, 16, 16, true, out));  // la riga è più corta della larghezza
     EXPECT_FALSE(gpu->compute(px.data(), 64, 5000, 1, true, out));
     EXPECT_EQ(out.width, 0);
+}
+
+TEST(GpuScopes, VectorscopeGraysSitAtTheCenterAndRedAtItsBin)
+{
+    const auto device = makeDevice();
+    if (!device)
+        GTEST_SKIP() << "nessun dispositivo D3D11 in questo ambiente";
+    const std::unique_ptr<GpuScopes> gpu = GpuScopes::create(*device);
+    ASSERT_NE(gpu, nullptr);
+    const int w = 48, h = 32;
+    // Grigio uniforme: tutto nel bin centrale (128, 128), con entrambe le matrici.
+    Image gray(static_cast<std::size_t>(w) * h * 4, 90);
+    for (bool bt709 : {true, false}) {
+        ScopeData out;
+        ASSERT_TRUE(gpu->compute(gray.data(), w * 4, w, h, bt709, out));
+        EXPECT_EQ(out.vectorscope[128u * kVectorscopeSize + 128u], static_cast<std::uint32_t>(w * h)) << bt709;
+    }
+    // Rosso puro: nel bin della CPU (Cr massimo).
+    Image red(static_cast<std::size_t>(w) * h * 4, 0);
+    for (std::size_t i = 0; i < red.size(); i += 4) {
+        red[i + 2] = 255;
+        red[i + 3] = 255;
+    }
+    const ScopeData cpu = computeScopes(red.data(), w * 4, w, h, PixelOrder::Bgra, true);
+    ScopeData out;
+    ASSERT_TRUE(gpu->compute(red.data(), w * 4, w, h, true, out));
+    EXPECT_EQ(out.vectorscope, cpu.vectorscope);
 }
