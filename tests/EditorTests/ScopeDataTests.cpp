@@ -38,7 +38,7 @@ std::vector<std::uint8_t> grayRamp(int w, int h)
     return px;
 }
 
-int binOf(double c) { return std::min(255, static_cast<int>(std::lround(c * 255.0)) + 128); }
+int binOf(double c) { return std::clamp(static_cast<int>(std::floor(c * 255.0 + 128.5 + 1e-4)), 0, 255); }
 
 }  // namespace
 

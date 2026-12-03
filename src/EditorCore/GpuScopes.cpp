@@ -45,10 +45,10 @@ void cs(uint3 id : SV_DispatchThreadID)
     InterlockedAdd(counts[1024 + plane + id.x * 256 + v.x], 1);
     InterlockedAdd(counts[1024 + 2 * plane + id.x * 256 + v.y], 1);
     InterlockedAdd(counts[1024 + 3 * plane + id.x * 256 + v.z], 1);
-    // Vettorscopio: Cb e Cr da -0.5..0.5, bin = round(c * 255) + 128 (la stessa formula della CPU).
+    // Vettorscopio: Cb e Cr da -0.5..0.5, bin = floor(c * 255 + 128.5 + 1e-4) (la stessa formula della CPU, margine compreso).
     float yn = (kr * v.x + kg * v.y + kb * v.z) / 255.0;
-    int cbBin = clamp((int)round((v.z / 255.0 - yn) / (2.0 * (1.0 - kb)) * 255.0) + 128, 0, 255);
-    int crBin = clamp((int)round((v.x / 255.0 - yn) / (2.0 * (1.0 - kr)) * 255.0) + 128, 0, 255);
+    int cbBin = clamp((int)floor((v.z / 255.0 - yn) / (2.0 * (1.0 - kb)) * 255.0 + 128.5 + 1e-4), 0, 255);
+    int crBin = clamp((int)floor((v.x / 255.0 - yn) / (2.0 * (1.0 - kr)) * 255.0 + 128.5 + 1e-4), 0, 255);
     InterlockedAdd(counts[1024 + 4 * plane + crBin * 256 + cbBin], 1);
 }
 )hlsl";
