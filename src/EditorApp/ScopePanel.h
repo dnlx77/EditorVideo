@@ -1,5 +1,7 @@
 #pragma once
 
+#include "EditorCore/GpuDevice.h"
+#include "EditorCore/GpuScopes.h"
 #include "EditorCore/ScopeData.h"
 #include "EditorCore/Transform.h"
 #include "EditorCore/VideoDecoder.h"
@@ -26,7 +28,8 @@ class ScopeCanvas;
 class ScopePanel : public QWidget
 {
 public:
-    explicit ScopePanel(QWidget* parent = nullptr);
+    // `remember`: la scelta dei due scope si legge e si salva nelle impostazioni (le prove la spengono).
+    explicit ScopePanel(QWidget* parent = nullptr, bool remember = true);
     ~ScopePanel() override;
 
     struct Source
@@ -45,6 +48,12 @@ public:
     // I dati dell'ultima misura e le immagini disegnate (per le prove).
     const core::ScopeData& data() const { return data_; }
     QImage rendered(int index) const;
+    // Il conteggio si fa sulla GPU (compute shader, vedi GpuScopes) se c'è una scheda video utilizzabile, altrimenti in CPU: il
+    // passaggio è automatico, anche se la GPU dà un errore durante l'uso. `allowSoftware` (solo prove): va bene anche il
+    // rasterizzatore software. `enabled` falso: sempre CPU.
+    void setGpu(bool enabled, bool allowSoftware = false);
+    // true se l'ultima misura è stata fatta dalla GPU.
+    bool usingGpu() const { return lastMeasureOnGpu_; }
     // Quante misure si sono fatte (per le prove: senza cambiamenti non aumenta).
     int measureCount() const { return measures_; }
 
@@ -58,6 +67,14 @@ private:
     ScopeCanvas* canvas_[2] = {nullptr, nullptr};
     QComboBox* combo_[2] = {nullptr, nullptr};
     QTimer* timer_ = nullptr;
+    // La GPU, creata alla prima misura (se si può); il dispositivo deve vivere più a lungo di GpuScopes (si distruggono in ordine inverso).
+    std::unique_ptr<core::GpuDevice> gpuDevice_;
+    std::unique_ptr<core::GpuScopes> gpuScopes_;
+    bool gpuEnabled_ = true;
+    bool gpuAllowSoftware_ = false;
+    bool gpuTried_ = false;
+    bool lastMeasureOnGpu_ = false;
+    bool remember_ = true;
     core::ScopeData data_;
     std::shared_ptr<const core::VideoFrame> lastFrame_;
     core::Transform lastTransform_;
