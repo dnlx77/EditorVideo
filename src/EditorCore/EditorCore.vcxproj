@@ -60,6 +60,7 @@
     <ClInclude Include="GpuCompositor.h" />
     <ClInclude Include="GpuDevice.h" />
     <ClInclude Include="GpuInternal.h" />
+    <ClInclude Include="GpuScopes.h" />
     <ClInclude Include="TextFrame.h" />
     <ClInclude Include="TextImage.h" />
     <ClInclude Include="LayerFrames.h" />
@@ -124,6 +125,7 @@
     <ClCompile Include="GpuCompositor.cpp" />
     <ClCompile Include="GpuDevice.cpp" />
     <ClCompile Include="GpuLayer.cpp" />
+    <ClCompile Include="GpuScopes.cpp" />
     <ClCompile Include="TextFrame.cpp" />
     <ClCompile Include="TextImage.cpp" />
     <ClCompile Include="LayerFrames.cpp" />
