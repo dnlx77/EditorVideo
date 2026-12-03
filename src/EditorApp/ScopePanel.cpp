@@ -1,5 +1,6 @@
 #include "EditorApp/ScopePanel.h"
 #include "EditorApp/ScopeRender.h"
+#include "EditorApp/UiText.h"
 #include "EditorCore/ColorCorrection.h"
 
 #include <QtCore/QTimer>
@@ -65,7 +66,7 @@ private:
     mutable bool dirty_ = true;
 };
 
-ScopePanel::ScopePanel(QWidget* parent) : QWidget(parent)
+ScopePanel::ScopePanel(QWidget* parent, bool remember) : QWidget(parent), remember_(remember)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -81,9 +82,22 @@ ScopePanel::ScopePanel(QWidget* parent) : QWidget(parent)
         canvas_[i]->setObjectName(QStringLiteral("scopeArea%1").arg(i + 1));
         layout->addWidget(combo_[i]);
         layout->addWidget(canvas_[i]);
-        connect(combo_[i], &QComboBox::currentIndexChanged, this, [this, i](int) { canvas_[i]->setScope(data_, kind(i)); });
+        connect(combo_[i], &QComboBox::currentIndexChanged, this, [this, i](int) {
+            canvas_[i]->setScope(data_, kind(i));
+            if (remember_)
+                settings().setValue(QStringLiteral("scope/scelta%1").arg(i + 1), static_cast<int>(kind(i)));
+        });
     }
-    setKinds(defaults[0], defaults[1]);
+    core::ScopeKind chosen[2] = {defaults[0], defaults[1]};
+    if (remember_) {
+        // La scelta fatta l'ultima volta (valori non validi: quelli di partenza).
+        for (int i = 0; i < 2; ++i) {
+            const int saved = settings().value(QStringLiteral("scope/scelta%1").arg(i + 1), -1).toInt();
+            if (combo_[i]->findData(saved) >= 0)
+                chosen[i] = static_cast<core::ScopeKind>(saved);
+        }
+    }
+    setKinds(chosen[0], chosen[1]);
     timer_ = new QTimer(this);
     timer_->setInterval(kRefreshMs);
     connect(timer_, &QTimer::timeout, this, [this] { refresh(); });
@@ -115,6 +129,16 @@ core::ScopeKind ScopePanel::kind(int index) const
 QImage ScopePanel::rendered(int index) const
 {
     return canvas_[index]->image();
+}
+
+void ScopePanel::setGpu(bool enabled, bool allowSoftware)
+{
+    gpuEnabled_ = enabled;
+    gpuAllowSoftware_ = allowSoftware;
+    gpuTried_ = false;  // si riprova alla prossima misura
+    gpuScopes_.reset();
+    gpuDevice_.reset();
+    hasLast_ = false;  // e si rimisura (anche se il fotogramma è lo stesso)
 }
 
 void ScopePanel::showEvent(QShowEvent* event)
@@ -160,7 +184,28 @@ void ScopePanel::refresh(bool force)
         return;
     if (src->transform.hasColorCorrection())
         core::applyColorCorrection(small.data(), w * 4, w, h, core::PixelOrder::Bgra, src->transform);
-    data_ = core::computeScopes(small.data(), w * 4, w, h, core::PixelOrder::Bgra, src->frame->height > 576);  // HD: BT.709, SD: BT.601
+    const bool bt709 = src->frame->height > 576;  // HD: BT.709, SD: BT.601
+    lastMeasureOnGpu_ = false;
+    if (gpuEnabled_ && !gpuTried_) {
+        // Alla prima misura si prova a creare la GPU: senza scheda utilizzabile (o senza shader) si resta in CPU per sempre.
+        gpuTried_ = true;
+        gpuDevice_ = core::GpuDevice::create(gpuAllowSoftware_);
+        if (gpuDevice_)
+            gpuScopes_ = core::GpuScopes::create(*gpuDevice_);
+        if (!gpuScopes_)
+            gpuDevice_.reset();
+    }
+    if (gpuScopes_) {
+        if (gpuScopes_->compute(small.data(), w * 4, w, h, bt709, data_)) {
+            lastMeasureOnGpu_ = true;
+        } else {
+            // La GPU ha dato un errore: da ora in CPU.
+            gpuScopes_.reset();
+            gpuDevice_.reset();
+        }
+    }
+    if (!lastMeasureOnGpu_)
+        data_ = core::computeScopes(small.data(), w * 4, w, h, core::PixelOrder::Bgra, bt709);
     ++measures_;
     for (int i = 0; i < 2; ++i)
         canvas_[i]->setScope(data_, kind(i));

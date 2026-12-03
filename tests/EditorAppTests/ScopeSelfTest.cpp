@@ -56,7 +56,8 @@ int runScopeTest(const QStringList& /*args*/, qsizetype /*at*/)
     PropertiesPanel properties;
     check(properties.scopes() != nullptr, "il pannello Proprietà ha gli scope");
 
-    ScopePanel panel;
+    ScopePanel panel(nullptr, false);  // (senza ricordare la scelta nelle impostazioni)
+    panel.setGpu(false);               // di partenza si misura in CPU: la GPU si prova a parte, più sotto
     panel.resize(300, 330);
     check(panel.kind(0) == core::ScopeKind::Histogram && panel.kind(1) == core::ScopeKind::Vectorscope,
           "di partenza: istogramma sopra e vettorscopio sotto");
@@ -125,6 +126,25 @@ int runScopeTest(const QStringList& /*args*/, qsizetype /*at*/)
     check(count > 0 && dotX / double(count) > cx - 3.0, "vettorscopio: i punti sono disegnati e il blu sta a destra del centro");
     const QImage hist = panel.rendered(1);
     check(lit(hist, hist.width() / 2, hist.height() - 2), "istogramma: la base è disegnata");
+
+    // GPU: con la GPU spenta si misura in CPU; accesa (anche il rasterizzatore software, in CI) i conteggi di rosso, verde e blu sono
+    // gli stessi. Senza nessun dispositivo D3D11 (o fuori da Windows) si resta in CPU e la prova si salta.
+    frame = rampFrame(960, 540, true);
+    panel.refresh();
+    check(!panel.usingGpu(), "con la GPU spenta si misura in CPU");
+    const core::ScopeData cpuData = panel.data();
+    panel.setGpu(true, true);
+    panel.refresh();
+    if (panel.usingGpu()) {
+        check(panel.data().width == cpuData.width && panel.data().height == cpuData.height, "GPU: stessa misura dell'immagine ridotta");
+        check(panel.data().histogram[0] == cpuData.histogram[0] && panel.data().histogram[1] == cpuData.histogram[1] &&
+                  panel.data().histogram[2] == cpuData.histogram[2],
+              "GPU: istogramma di rosso, verde e blu come in CPU");
+        check(panel.data().vectorscope.size() == cpuData.vectorscope.size(), "GPU: c'è anche il vettorscopio");
+    } else {
+        std::printf("  (nessuna GPU utilizzabile qui: prova della GPU saltata)\n");
+    }
+    panel.setGpu(false);
 
     // Senza pezzo da misurare gli scope si svuotano.
     present = false;
