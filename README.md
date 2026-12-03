@@ -162,6 +162,13 @@ La finestra è divisa così:
 - Tutti i valori, tranne le curve, si **animano** con lo stesso rombo (giallo) del gruppo Colore, come la trasformazione. Le curve valgono per tutto il pezzo.
 - Si vede nel monitor e si esporta, con la CPU e con la **scheda video** (stessi risultati, entro la quantizzazione: una prova della CI li confronta). L'esportazione usa lo spazio colore giusto (BT.601 o BT.709 secondo il file e l'altezza) e lo scrive nel file.
 
+#### Scope del colore
+
+- Nella sezione **Colore**, sopra le ruote, ci sono due scope uno sopra l'altro, ognuno col suo menu: **Forma d'onda** (luminanza per colonna dell'immagine, con tacche 0/25/50/75/100%), **Parade RGB** (tre forme d'onda: rosso, verde e blu), **Vettorscopio** (croma: cerchio, assi, bersagli R/Mg/B/Cy/G/Yl al 75% e la **linea della pelle**: i toni della pelle devono cadere lungo quella linea) e **Istogramma** (rosso, verde e blu, bianco dove coincidono). Di partenza: Istogramma e Vettorscopio; i due scelti si ricordano.
+- Misurano il **pezzo scelto da solo** (V1 o un livello sopra V1) **dopo** la correzione colore, senza quello che lo copre: solo i suoi pixel, non il montaggio. Senza un pezzo scelto, con una scritta, dentro una transizione o in uno spazio vuoto, mostrano «Nessun pezzo da misurare».
+- Si aggiornano da soli, circa 15 volte al secondo (anche in riproduzione), e solo se il fotogramma o la correzione sono cambiati. Il fotogramma si riduce prima a 480 px di larghezza, quindi costano poco anche con un 4K.
+- I conteggi si fanno sulla **scheda video** (compute shader Direct3D 11); se non c'è una scheda utilizzabile, o dà un errore, si passa da soli alla CPU, con gli stessi risultati (una prova della CI li confronta). Luminanza e croma usano BT.709 per i video HD e BT.601 per quelli SD (fino a 576 righe).
+
 ### Immagini
 
 - Si aggiungono come i video (trascinandole da Esplora file o dall'elenco dei file, o con **File > Aggiungi file**): **PNG, JPG, BMP, WebP, TIFF** e **GIF** (di una GIF animata si usa solo il primo quadro). Nell'elenco dei file stanno sotto «Immagini». L'orientamento EXIF è applicato e la trasparenza resta.
