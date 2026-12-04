@@ -572,6 +572,27 @@ int runTransformTest(const QStringList&, qsizetype)
               "sta all'estremo destro, dopo il Montaggio");
         check(TestAccess::propertiesPanel(window) != nullptr && !TestAccess::showingTransform(*TestAccess::propertiesPanel(window)),
               "senza pezzi scelti non mostra le trasformazioni");
+        // La scheda «Colore»: accanto a Proprietà, con i controlli del colore (non più nella pagina delle trasformazioni).
+        QDockWidget* colorDock = TestAccess::colorDock(window);
+        PropertiesPanel* props = TestAccess::propertiesPanel(window);
+        check(colorDock != nullptr && props != nullptr && colorDock->widget() == props->colorPage(), "la finestra ha la scheda Colore");
+        check(colorDock != nullptr && colorDock->windowTitle() == QStringLiteral("Colore") && !colorDock->isFloating(),
+              "la scheda si chiama Colore ed è agganciata");
+        check(colorDock != nullptr && dock != nullptr && window.tabifiedDockWidgets(dock).contains(colorDock),
+              "la scheda Colore è accanto a Proprietà");
+        if (props != nullptr && colorDock != nullptr) {
+            auto* exposure = props->findChild<QDoubleSpinBox*>(QStringLiteral("esposizione"));
+            check(exposure != nullptr && colorDock->isAncestorOf(exposure),
+                  "i controlli del colore stanno nella scheda Colore");
+            check(exposure != nullptr && props->findChild<QWidget*>(QStringLiteral("scope")) != nullptr
+                      && colorDock->isAncestorOf(props->findChild<QWidget*>(QStringLiteral("scope"))),
+                  "gli scope stanno nella scheda Colore");
+            check(exposure != nullptr && !exposure->isVisibleTo(props->colorPage()), "senza pezzi scelti la scheda Colore mostra solo un messaggio");
+            props->showTransform(core::Transform{}, 1);
+            check(exposure != nullptr && exposure->isVisibleTo(props->colorPage()), "con un pezzo scelto la scheda Colore mostra i controlli");
+            props->showNothing(QStringLiteral("x"));
+            check(exposure != nullptr && !exposure->isVisibleTo(props->colorPage()), "tolta la scelta torna il messaggio");
+        }
     }
 
     std::printf(check.failures() == 0 ? "Tutte le prove sono riuscite.\n" : "Prove non riuscite: %d\n", check.failures());

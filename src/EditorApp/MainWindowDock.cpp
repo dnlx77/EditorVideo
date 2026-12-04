@@ -20,7 +20,8 @@ void MainWindow::resetLayout()
     splitDockWidget(filesDock_, sourceDock_, Qt::Horizontal);
     splitDockWidget(sourceDock_, programDock_, Qt::Horizontal);
     splitDockWidget(programDock_, propertiesDock_, Qt::Horizontal);  // le proprietà all'estremo destro
-    tabifyDockWidget(propertiesDock_, mixerDock_);                   // il mixer è una scheda accanto alle proprietà
+    tabifyDockWidget(propertiesDock_, colorDock_);                   // il colore e il mixer sono schede accanto alle proprietà
+    tabifyDockWidget(colorDock_, mixerDock_);
     propertiesDock_->raise();
     addDockWidget(Qt::BottomDockWidgetArea, timelineDock_);
     for (QDockWidget* dock : docks())
@@ -40,6 +41,7 @@ void MainWindow::saveLayout()
     s.setValue(QStringLiteral("finestra/disposizione"), saveState());
     s.setValue(QStringLiteral("finestra/conProprieta"), true);
     s.setValue(QStringLiteral("finestra/conMixer"), true);
+    s.setValue(QStringLiteral("finestra/conColore"), true);
     s.setValue(QStringLiteral("finestra/altezzaLineaDelTempo"), timelineHeight_);
 }
 
@@ -66,6 +68,13 @@ void MainWindow::restoreLayout()
         tabifyDockWidget(propertiesDock_, mixerDock_);
         propertiesDock_->raise();
         mixerDock_->hide();  // resta nascosto finché non lo si apre dal menu Finestra
+    }
+    // Una disposizione salvata prima della scheda Colore non la conosce: la si mette in scheda accanto alle Proprietà.
+    if (!state.isEmpty() && !s.value(QStringLiteral("finestra/conColore"), false).toBool()) {
+        colorDock_->setFloating(false);
+        tabifyDockWidget(propertiesDock_, colorDock_);
+        propertiesDock_->raise();
+        colorDock_->show();
     }
     // Una disposizione salvata prima che la linea del tempo potesse stare solo in basso: la si rimette lì.
     if (!timelineDock_->isFloating() && dockWidgetArea(timelineDock_) != Qt::BottomDockWidgetArea)
