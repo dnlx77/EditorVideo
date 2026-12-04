@@ -58,7 +58,15 @@ public:
     void showTransform(const core::Transform& transform, int count, const AnimationState& animation);
     // La mini linea del tempo delle chiavi del pezzo (vuota/nascosta senza animazione): MainWindow ne mette i dati e le azioni.
     AnimMiniTimeline* miniTimeline() const { return mini_; }
-    // Gli scope del colore (nella sezione «Colore», sopra le ruote): MainWindow ne dà il pezzo da misurare.
+    // Le chiavi del pezzo (tempi nel file, da `from` a `to`): quelle del colore vanno alla mini linea della scheda «Colore», le altre
+    // a quella di Proprietà.
+    void setKeyMarks(double from, double to, double cursor, const std::vector<AnimMiniTimeline::Mark>& marks, bool reversed);
+    // La mini linea del tempo del solo colore (scheda «Colore»).
+    AnimMiniTimeline* miniColorTimeline() const { return miniColor_; }
+    // La scheda «Colore» (da mettere in un pannello accanto a Proprietà e Mixer): tutto ciò che riguarda il colore del pezzo scelto, scope
+    // compresi. Vive nel pannello Proprietà (stessi valori, stesse modifiche) ma si mostra altrove.
+    QWidget* colorPage() const { return colorPage_; }
+    // Gli scope del colore (nella scheda «Colore», sopra le ruote): MainWindow ne dà il pezzo da misurare.
     ScopePanel* scopes() const { return scopes_; }
     // La pagina delle scritte con in più la sezione «Trasforma» (scala, posizione, rotazione, specchio, opacità, con rombi e mini
     // linea del tempo: gli stessi controlli dei pezzi video, senza ritaglio) in fondo all'editor della scritta. I valori sono
@@ -169,7 +177,7 @@ private:
     Row cropTop_;
     Row cropBottom_;
     Row opacity_;
-    // Correzione colore (non animabile finché non c'è la sua animazione): sezione «Colore», nascosta per le scritte.
+    // Correzione colore: sta nella scheda «Colore» (colorPage), che per le scritte mostra solo un messaggio.
     Row exposure_;
     Row contrast_;
     Row saturation_;
@@ -197,8 +205,12 @@ private:
     QWidget* curvesBox_ = nullptr;
     std::array<QToolButton*, core::kCurveCount> curveChannels_{};
     CurveEditorWidget* curveEditor_ = nullptr;
-    QWidget* colorSeparator_ = nullptr;
-    QWidget* colorSection_ = nullptr;
+    QWidget* colorPage_ = nullptr;
+    QStackedWidget* colorStack_ = nullptr;
+    QLabel* colorMessage_ = nullptr;
+    QWidget* colorControls_ = nullptr;
+    AnimMiniTimeline* miniColor_ = nullptr;
+    void setColorAvailable(bool available, const QString& message);
     QToolButton* flipH_ = nullptr;
     QToolButton* flipV_ = nullptr;
     struct AnimButtons

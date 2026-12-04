@@ -33,6 +33,10 @@
 
 namespace editor::app {
 
+namespace {
+const QString kColorNeedsClip = QStringLiteral("Scegli un pezzo video o un'immagine sulla linea del tempo per correggerne il colore.");
+}
+
 PropertiesPanel::PropertiesPanel(QWidget* parent)
     : QWidget(parent)
 {
@@ -277,6 +281,7 @@ void PropertiesPanel::showSpeed(double speed, bool reverse, const core::AudioSpe
 void PropertiesPanel::showAudioSpeed(double speed, bool reverse, const core::AudioSpeedOptions& options)
 {
     setSpeedControls(speedAudio_, speed, reverse, options);
+    setColorAvailable(false, kColorNeedsClip);
     stack_->setCurrentWidget(audioPage_);
 }
 
@@ -371,14 +376,18 @@ QWidget* PropertiesPanel::buildTransformPage()
     });
 
     const auto group = [&](const QString& title, const std::string& field, core::AnimGroup animGroup,
-                           std::function<void(core::Transform&)> reset) {
+                           std::function<void(core::Transform&)> reset, QVBoxLayout* into = nullptr) {
         // Una sezione senza riquadro: una riga sottile sopra, poi il titolo (con il ripristino a destra) e i campi.
-        auto* separator = new QFrame;
-        separator->setFrameShape(QFrame::HLine);
-        separator->setFrameShadow(QFrame::Plain);
-        separator->setEnabled(false);
-        root->addSpacing(2);
-        root->addWidget(separator);
+        // Con `into` (la scheda «Colore») la sezione sta in quel layout, senza la riga sopra.
+        QVBoxLayout* target = into != nullptr ? into : root;
+        if (into == nullptr) {
+            auto* separator = new QFrame;
+            separator->setFrameShape(QFrame::HLine);
+            separator->setFrameShadow(QFrame::Plain);
+            separator->setEnabled(false);
+            root->addSpacing(2);
+            root->addWidget(separator);
+        }
         auto* section = new QWidget;
         auto* v = new QVBoxLayout(section);
         v->setContentsMargins(0, 0, 0, 0);
@@ -415,7 +424,7 @@ QWidget* PropertiesPanel::buildTransformPage()
         anim.next->setEnabled(false);
         header->addWidget(resetButton(QStringLiteral("Ripristina %1").arg(title.toLower()), field, animGroup, std::move(reset)));
         v->addLayout(header);
-        root->addWidget(section);
+        target->addWidget(section);
         return v;
     };
 
@@ -516,10 +525,38 @@ QWidget* PropertiesPanel::buildTransformPage()
     // Colore: esposizione, contrasto, saturazione, temperatura, tinta (0 = nessuna correzione), con un rombo per tutta la sezione.
     // Il ripristino azzera i cinque valori (e l'animazione, se c'è).
     {
-        QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) { core::resetColor(t); });
-        // (separatore e sezione sono gli ultimi due widget aggiunti a `root`: servono per nasconderli per le scritte)
-        colorSection_ = root->itemAt(root->count() - 1)->widget();
-        colorSeparator_ = root->itemAt(root->count() - 2)->widget();
+        // La scheda «Colore» (accanto a Proprietà e Mixer): un messaggio quando non c'è un pezzo di cui correggere il colore, altrimenti
+        // la sezione qui sotto. I controlli restano di questo pannello: stesse modifiche, stessi rombi, stesso Annulla.
+        colorPage_ = new QWidget(this);
+        colorPage_->hide();
+        colorPage_->setObjectName(QStringLiteral("schedaColore"));
+        auto* colorPageLayout = new QVBoxLayout(colorPage_);
+        colorPageLayout->setContentsMargins(0, 0, 0, 0);
+        colorStack_ = new QStackedWidget;
+        colorMessage_ = new QLabel;
+        colorMessage_->setWordWrap(true);
+        colorMessage_->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
+        colorMessage_->setMargin(12);
+        colorStack_->addWidget(colorMessage_);
+        auto* colorScroll = new QScrollArea;
+        colorScroll->setWidgetResizable(true);
+        colorScroll->setFrameShape(QFrame::NoFrame);
+        auto* colorBody = new QWidget;
+        colorBody->setFont(page->font());
+        auto* colorRoot = new QVBoxLayout(colorBody);
+        colorRoot->setContentsMargins(6, 4, 6, 4);
+        colorRoot->setSpacing(2);
+        colorScroll->setWidget(colorBody);
+        colorStack_->addWidget(colorScroll);
+        colorControls_ = colorScroll;
+        colorPageLayout->addWidget(colorStack_);
+        setColorAvailable(false, kColorNeedsClip);
+
+        QVBoxLayout* v = group(QStringLiteral("Colore"), "colore", core::AnimGroup::Color, [](core::Transform& t) { core::resetColor(t); }, colorRoot);
+        colorRoot->addStretch(1);
+        // I fotogrammi chiave del colore, sotto il titolo (la mini linea di Proprietà mostra quelli delle altre trasformazioni).
+        miniColor_ = new AnimMiniTimeline;
+        v->addWidget(miniColor_);
 
         // I look pronti: un menu che sostituisce tutta la correzione colore (si ritocca poi coi comandi sotto).
         auto* presetColor = new QToolButton;
@@ -783,6 +820,7 @@ void PropertiesPanel::showTransitionClip(const core::TransitionClip& clip, doubl
             transitionAudio_->setChecked(clip.crossfadeAudio);
     }
     updating_ = false;
+    setColorAvailable(false, kColorNeedsClip);
     stack_->setCurrentWidget(transitionPage_);
 }
 
@@ -791,8 +829,27 @@ bool PropertiesPanel::showingTransitionClip() const
     return stack_->currentWidget() == transitionPage_;
 }
 
+void PropertiesPanel::setColorAvailable(bool available, const QString& message)
+{
+    if (colorStack_ == nullptr)
+        return;
+    colorMessage_->setText(message);
+    colorStack_->setCurrentWidget(available ? colorControls_ : static_cast<QWidget*>(colorMessage_));
+}
+
+void PropertiesPanel::setKeyMarks(double from, double to, double cursor, const std::vector<AnimMiniTimeline::Mark>& marks, bool reversed)
+{
+    std::vector<AnimMiniTimeline::Mark> others;
+    std::vector<AnimMiniTimeline::Mark> color;
+    for (const AnimMiniTimeline::Mark& mark : marks)
+        (mark.group == core::AnimGroup::Color ? color : others).push_back(mark);
+    mini_->setData(from, to, cursor, std::move(others), reversed);
+    miniColor_->setData(from, to, cursor, std::move(color), reversed);
+}
+
 void PropertiesPanel::showNothing(const QString& message)
 {
+    setColorAvailable(false, kColorNeedsClip);
     message_->setText(message);
     stack_->setCurrentWidget(message_);
 }
@@ -810,6 +867,7 @@ void PropertiesPanel::setTextPage(QWidget* page)
 
 void PropertiesPanel::showText()
 {
+    setColorAvailable(false, kColorNeedsClip);
     if (textPage_ != nullptr)
         stack_->setCurrentWidget(textPage_);
 }
@@ -828,6 +886,7 @@ void PropertiesPanel::showTransform(const core::Transform& t, int count)
 {
     showTransform(t, count, AnimationState{});
     mini_->setData(0.0, 1.0, -1.0, {});
+    miniColor_->setData(0.0, 1.0, -1.0, {});
 }
 
 void PropertiesPanel::attachBody(bool toText)
@@ -867,8 +926,6 @@ void PropertiesPanel::attachBody(bool toText)
     textHeading_->setVisible(toText);
     cropSeparator_->setVisible(!toText);
     cropSection_->setVisible(!toText);
-    colorSeparator_->setVisible(!toText);  // la correzione colore è dei pezzi video e delle immagini, non delle scritte
-    colorSection_->setVisible(!toText);
     fitButton_->setVisible(!toText);
     fillButton_->setVisible(!toText);
     for (QAction* pan : panActions_)
@@ -896,6 +953,7 @@ void PropertiesPanel::showTextTransform(const core::Transform& t, const Animatio
 void PropertiesPanel::showTransform(const core::Transform& t, int count, const AnimationState& animation)
 {
     attachBody(false);
+    setColorAvailable(true, QString());
     updateTransformControls(t, count, animation);
     stack_->setCurrentWidget(transformPage_);
 }

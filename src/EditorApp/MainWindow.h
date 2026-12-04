@@ -369,9 +369,9 @@ private:
             action(*player_);
     }
     // I quattro pannelli, per i cicli che li trattano tutti.
-    std::array<QDockWidget*, 6> docks() const
+    std::array<QDockWidget*, 7> docks() const
     {
-        return {filesDock_, sourceDock_, programDock_, propertiesDock_, mixerDock_, timelineDock_};
+        return {filesDock_, sourceDock_, programDock_, propertiesDock_, colorDock_, mixerDock_, timelineDock_};
     }
     // Audio, formato e ricodifica con cui si esporta o si calcola l'anteprima dell'esportazione.
     struct ExportSettings
@@ -438,6 +438,7 @@ private:
     QDockWidget* programDock_ = nullptr;
     QDockWidget* timelineDock_ = nullptr;
     QDockWidget* propertiesDock_ = nullptr;
+    QDockWidget* colorDock_ = nullptr;
     TextEditorPanel* textPanel_ = nullptr;
     PropertiesPanel* propertiesPanel_ = nullptr;
     MixerPanel* mixerPanel_ = nullptr;
@@ -574,6 +575,7 @@ private:
     QDockWidget* filesDock() const { return filesDock_; }
     QDockWidget* timelineDock() const { return timelineDock_; }
     QDockWidget* propertiesDock() const { return propertiesDock_; }
+    QDockWidget* colorDock() const { return colorDock_; }
     QString currentFile() const { return currentPath_; }
     int previewQuality(const QString& path) const;
     // Toglie l'audio dei pezzi nel tratto (tempi della sequenza), come un passo di Annulla.

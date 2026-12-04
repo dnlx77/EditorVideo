@@ -33,6 +33,7 @@ public:
     EDITORVIDEO_TEST_ACCESS(filesDock)
     EDITORVIDEO_TEST_ACCESS(timelineDock)
     EDITORVIDEO_TEST_ACCESS(propertiesDock)
+    EDITORVIDEO_TEST_ACCESS(colorDock)
     EDITORVIDEO_TEST_ACCESS(currentFile)
     EDITORVIDEO_TEST_ACCESS(previewQuality)
     EDITORVIDEO_TEST_ACCESS(muteRangeForTest)

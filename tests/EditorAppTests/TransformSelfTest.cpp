@@ -315,9 +315,9 @@ int runTransformTest(const QStringList&, qsizetype)
             if (toggle && editor && redButton && resetButton) {
                 core::Transform start;
                 panel.showTransform(start, 1);
-                check(!editor->isVisibleTo(&panel), "l'editor delle curve parte chiuso");
+                check(!editor->isVisibleTo(panel.colorPage()), "l'editor delle curve parte chiuso");
                 toggle->click();
-                check(editor->isVisibleTo(&panel), "il pulsante apre l'editor delle curve");
+                check(editor->isVisibleTo(panel.colorPage()), "il pulsante apre l'editor delle curve");
                 const auto mouse = [&](QEvent::Type type, const QPointF& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
                     QMouseEvent e(type, pos, editor->mapToGlobal(pos), button, buttons, Qt::NoModifier);
                     QCoreApplication::sendEvent(editor, &e);
@@ -572,6 +572,27 @@ int runTransformTest(const QStringList&, qsizetype)
               "sta all'estremo destro, dopo il Montaggio");
         check(TestAccess::propertiesPanel(window) != nullptr && !TestAccess::showingTransform(*TestAccess::propertiesPanel(window)),
               "senza pezzi scelti non mostra le trasformazioni");
+        // La scheda «Colore»: accanto a Proprietà, con i controlli del colore (non più nella pagina delle trasformazioni).
+        QDockWidget* colorDock = TestAccess::colorDock(window);
+        PropertiesPanel* props = TestAccess::propertiesPanel(window);
+        check(colorDock != nullptr && props != nullptr && colorDock->widget() == props->colorPage(), "la finestra ha la scheda Colore");
+        check(colorDock != nullptr && colorDock->windowTitle() == QStringLiteral("Colore") && !colorDock->isFloating(),
+              "la scheda si chiama Colore ed è agganciata");
+        check(colorDock != nullptr && dock != nullptr && window.tabifiedDockWidgets(dock).contains(colorDock),
+              "la scheda Colore è accanto a Proprietà");
+        if (props != nullptr && colorDock != nullptr) {
+            auto* exposure = colorDock->findChild<QDoubleSpinBox*>(QStringLiteral("esposizione"));
+            check(exposure != nullptr && colorDock->isAncestorOf(exposure),
+                  "i controlli del colore stanno nella scheda Colore");
+            check(colorDock->findChild<QWidget*>(QStringLiteral("scope")) != nullptr
+                      && props->findChild<QWidget*>(QStringLiteral("scope")) == nullptr,
+                  "gli scope stanno nella scheda Colore");
+            check(exposure != nullptr && !exposure->isVisibleTo(props->colorPage()), "senza pezzi scelti la scheda Colore mostra solo un messaggio");
+            props->showTransform(core::Transform{}, 1);
+            check(exposure != nullptr && exposure->isVisibleTo(props->colorPage()), "con un pezzo scelto la scheda Colore mostra i controlli");
+            props->showNothing(QStringLiteral("x"));
+            check(exposure != nullptr && !exposure->isVisibleTo(props->colorPage()), "tolta la scelta torna il messaggio");
+        }
     }
 
     std::printf(check.failures() == 0 ? "Tutte le prove sono riuscite.\n" : "Prove non riuscite: %d\n", check.failures());

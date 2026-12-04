@@ -526,6 +526,7 @@ void MainWindow::buildDocks(QWidget* filesPanel, QWidget* sourcePanel, QWidget* 
     sourceDock_->setProperty("spiegazione", QStringLiteral("Il file scelto: segna I e O, poi A per metterlo nel montaggio"));
     programDock_->setProperty("spiegazione", QStringLiteral("Il risultato: i pezzi del montaggio uno dopo l'altro"));
     propertiesDock_->setProperty("spiegazione", QStringLiteral("Le proprietà dell'oggetto scelto sulla linea del tempo: per un pezzo video scala, posizione, rotazione e ritaglio"));
+    colorDock_->setProperty("spiegazione", QStringLiteral("Il colore del pezzo video o dell'immagine scelti: look, esposizione, ruote, LUT, curve e scope"));
     mixerDock_->setProperty("spiegazione", QStringLiteral("Livello, muto e solo di ogni traccia audio: come le intestazioni delle corsie sulla linea del tempo"));
 }
 
@@ -637,8 +638,8 @@ void MainWindow::buildPropertiesDock()
         applyAnimationAction(group, static_cast<int>(action));
     };
     // La mini linea del tempo del pannello: stesse azioni sulle chiavi della riga di rombi sulla linea del tempo.
-    {
-        AnimMiniTimeline* mini = propertiesPanel_->miniTimeline();
+    // (due: quella di Proprietà e quella della scheda «Colore», che mostra solo le chiavi del colore)
+    for (AnimMiniTimeline* mini : {propertiesPanel_->miniTimeline(), propertiesPanel_->miniColorTimeline()}) {
         mini->onSeek = [this](double fileTime) {
             const AnimTarget target = animationTarget();
             if (target.valid && program_ != nullptr)
@@ -652,6 +653,8 @@ void MainWindow::buildPropertiesDock()
     }
     propertiesPanel_->setTextPage(textPanel_);
     propertiesDock_ = makeDock(QStringLiteral("Proprietà"), QStringLiteral("pannelloProprieta"), propertiesPanel_);
+    // Il colore ha una scheda sua, accanto a Proprietà e Mixer (i controlli sono del pannello Proprietà, che li tiene aggiornati).
+    colorDock_ = makeDock(QStringLiteral("Colore"), QStringLiteral("pannelloColore"), propertiesPanel_->colorPage());
 }
 
 void MainWindow::buildMixerDock()
@@ -772,7 +775,7 @@ void MainWindow::setupTimelineFloating()
 
 void MainWindow::setupDockAppearance()
 {
-    for (QDockWidget* dock : {filesDock_, sourceDock_, programDock_, propertiesDock_, mixerDock_})
+    for (QDockWidget* dock : {filesDock_, sourceDock_, programDock_, propertiesDock_, colorDock_, mixerDock_})
         dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     // Il titolo di un pannello agganciato si evidenzia con il mouse sopra (cursore a mano: da lì si trascina). I pannelli
     // staccati tengono il titolo di Windows, con la sua cornice (e il ridimensionamento dagli angoli).
